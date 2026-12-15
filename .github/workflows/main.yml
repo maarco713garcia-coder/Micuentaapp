@@ -13,16 +13,55 @@ jobs:
       - name: Descargar codigo fuente
         uses: actions/checkout@v4
 
-      - name: Descomprimir y aplicar estilo
+      - name: Descomprimir, limpiar textos de huella y aplicar estilo
         run: |
           ZIP_FILE=$(ls *.zip 2>/dev/null | head -n 1)
           [ -n "$ZIP_FILE" ] && unzip -o "$ZIP_FILE" -x ".github/*"
+
+          python3 - << 'EOF'
+          import os, re
+
+          exts = (".kt", ".java", ".xml", ".html", ".js", ".ts", ".tsx", ".jsx")
+          patterns = [
+              r"Seguridad\s+huella\s+activada",
+              r"Seguridad\s+huella\s+desactivada",
+              r"Seguridad\s+huella\s+activa",
+              r"Seguridad\s+huella",
+              r"Huella\s+activada",
+              r"Huella\s+desactivada",
+              r"Huella\s+activa",
+          ]
+          combined = re.compile("|".join(patterns), re.IGNORECASE)
+          url_re = re.compile(r'loadUrl\s*\(\s*"(https?://[^"]+)"', re.IGNORECASE)
+
+          for root, dirs, files in os.walk("."):
+              dirs[:] = [d for d in dirs if d not in (".git", ".github", ".gradle", "build")]
+              for fname in files:
+                  if not fname.endswith(exts):
+                      continue
+                  path = os.path.join(root, fname)
+                  try:
+                      with open(path, "r", encoding="utf-8", errors="ignore") as f:
+                          text = f.read()
+                  except OSError:
+                      continue
+
+                  for u in url_re.findall(text):
+                      print(f"WEBVIEW_URL: {path} -> {u}")
+
+                  if combined.search(text):
+                      new_text = combined.sub("", text)
+                      with open(path, "w", encoding="utf-8") as f:
+                          f.write(new_text)
+                      print(f"TEXTO_LIMPIADO: {path}")
+          EOF
+
           mkdir -p app/src/main/res/drawable app/src/main/res/values
           XMLNS=$(grep -o 'xmlns:android="[^"]*"' app/src/main/AndroidManifest.xml | head -n 1)
           printf '<?xml version="1.0" encoding="utf-8"?>\n<layer-list %s><item><shape android:shape="rectangle"><gradient android:angle="270" android:startColor="#0B1626" android:endColor="#070E18"/></shape></item></layer-list>\n' "$XMLNS" > app/src/main/res/drawable/splash_bank.xml
           printf '<?xml version="1.0" encoding="utf-8"?>\n<resources><color name="bank_dark">#070E18</color></resources>\n' > app/src/main/res/values/bank_colors.xml
+
           find app/src/main/res -name "strings.xml" | xargs -r sed -i 's|<string name="app_name">[^<]*</string>|<string name="app_name">Mi Cuenta</string>|g'
-          grep -rlI --exclude-dir=".github" --exclude="*.zip" -i "huella" app/src/main/res | xargs -r sed -i 's/>[^<]*huella[^<]*</></gi'
           for F in $(find app/src/main/res -name "themes.xml" -o -name "styles.xml"); do
             sed -i 's/DarkActionBar/NoActionBar/g; s/\.Light"/.Light.NoActionBar"/g; s/\.DayNight"/.DayNight.NoActionBar"/g' "$F"
             sed -i '/android:windowBackground/d; /android:statusBarColor/d; /android:navigationBarColor/d; /android:windowLightStatusBar/d' "$F"
