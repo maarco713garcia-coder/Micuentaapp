@@ -19,7 +19,7 @@ jobs:
           if [ -n "$ZIP_FILE" ]; then
             unzip -o "$ZIP_FILE" -x ".github/*"
           fi
-          grep -rlI --exclude-dir=".github" "huella" . | xargs -r sed -i 's/Seguridad huella activa//gi; s/Seguridad huella desactivada//gi; s/desactivada//gi'
+          grep -rlI --exclude-dir=".github" --exclude="*.zip" -i "Seguridad" . | xargs -r sed -i 's/Seguridad[^"<]*//gi'
 
       - name: Configurar Java 17
         uses: actions/setup-java@v4
