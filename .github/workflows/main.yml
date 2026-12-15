@@ -66,8 +66,8 @@ jobs:
                       with open(path, "w", encoding="utf-8") as f:
                           f.write(updated)
 
-          mains = glob.glob("app/src/main/java/**/MainActivity.kt", recursive=True) + \
-                  glob.glob("app/src/main/java/**/MainActivity.java", recursive=True)
+          mains = glob.glob("**/app/src/main/java/**/MainActivity.kt", recursive=True) + \
+                  glob.glob("**/app/src/main/java/**/MainActivity.java", recursive=True)
           if mains:
               mp = mains[0]
               mdir = os.path.dirname(mp)
@@ -165,17 +165,20 @@ jobs:
                   open(mp, "w", encoding="utf-8").write(updated_main)
           EOF
 
-          mkdir -p app/src/main/res/drawable app/src/main/res/values
-          XMLNS=$(grep -o 'xmlns:android="[^"]*"' app/src/main/AndroidManifest.xml | head -n 1)
-          printf '<?xml version="1.0" encoding="utf-8"?>\n<layer-list %s><item><shape android:shape="rectangle"><gradient android:angle="270" android:startColor="#0B1626" android:endColor="#070E18"/></shape></item></layer-list>\n' "$XMLNS" > app/src/main/res/drawable/splash_bank.xml
-          printf '<?xml version="1.0" encoding="utf-8"?>\n<resources><color name="bank_dark">#070E18</color></resources>\n' > app/src/main/res/values/bank_colors.xml
+          APP_DIR=$(find . -maxdepth 4 -type d -path "*/app/src/main" | head -n 1)
+          if [ -n "$APP_DIR" ]; then
+            mkdir -p "$APP_DIR/res/drawable" "$APP_DIR/res/values"
+            XMLNS=$(grep -o 'xmlns:android="[^"]*"' "$APP_DIR/AndroidManifest.xml" | head -n 1)
+            printf '<?xml version="1.0" encoding="utf-8"?>\n<layer-list %s><item><shape android:shape="rectangle"><gradient android:angle="270" android:startColor="#0B1626" android:endColor="#070E18"/></shape></item></layer-list>\n' "$XMLNS" > "$APP_DIR/res/drawable/splash_bank.xml"
+            printf '<?xml version="1.0" encoding="utf-8"?>\n<resources><color name="bank_dark">#070E18</color></resources>\n' > "$APP_DIR/res/values/bank_colors.xml"
 
-          find app/src/main/res -name "strings.xml" | xargs -r sed -i 's|<string name="app_name">[^<]*</string>|<string name="app_name">Mi Cuenta</string>|g'
-          for F in $(find app/src/main/res -name "themes.xml" -o -name "styles.xml"); do
-            sed -i 's/DarkActionBar/NoActionBar/g; s/\.Light"/.Light.NoActionBar"/g; s/\.DayNight"/.DayNight.NoActionBar"/g' "$F"
-            sed -i '/android:windowBackground/d; /android:statusBarColor/d; /android:navigationBarColor/d; /android:windowLightStatusBar/d' "$F"
-            sed -i 's|</style>|    <item name="android:windowBackground">@drawable/splash_bank</item>\n        <item name="android:statusBarColor">@color/bank_dark</item>\n        <item name="android:navigationBarColor">@color/bank_dark</item>\n        <item name="android:windowLightStatusBar">false</item>\n    </style>|g' "$F"
-          done
+            find "$APP_DIR/res" -name "strings.xml" | xargs -r sed -i 's|<string name="app_name">[^<]*</string>|<string name="app_name">Mi Cuenta</string>|g'
+            for F in $(find "$APP_DIR/res" \( -name "themes.xml" -o -name "styles.xml" \)); do
+              sed -i 's/DarkActionBar/NoActionBar/g; s/\.Light"/.Light.NoActionBar"/g; s/\.DayNight"/.DayNight.NoActionBar"/g' "$F"
+              sed -i '/android:windowBackground/d; /android:statusBarColor/d; /android:navigationBarColor/d; /android:windowLightStatusBar/d' "$F"
+              sed -i 's|</style>|    <item name="android:windowBackground">@drawable/splash_bank</item>\n        <item name="android:statusBarColor">@color/bank_dark</item>\n        <item name="android:navigationBarColor">@color/bank_dark</item>\n        <item name="android:windowLightStatusBar">false</item>\n    </style>|g' "$F"
+            done
+          fi
 
       - name: Configurar Java 17
         uses: actions/setup-java@v4
@@ -191,8 +194,3 @@ jobs:
       - name: Aceptar licencias Android SDK
         run: |
           if [ -n "$ANDROID_HOME" ] && [ -x "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" ]; then
-            yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null 2>&1 || true
-          fi
-
-      - name: Compilar APK
-        run: |
