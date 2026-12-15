@@ -13,33 +13,21 @@ jobs:
       - name: Descargar codigo fuente
         uses: actions/checkout@v4
 
-      - name: Descomprimir y configurar app
+      - name: Descomprimir y aplicar estilo
         run: |
           ZIP_FILE=$(ls *.zip 2>/dev/null | head -n 1)
           [ -n "$ZIP_FILE" ] && unzip -o "$ZIP_FILE" -x ".github/*"
           mkdir -p app/src/main/res/drawable app/src/main/res/values
-          printf '<layer-list xmlns:android="http://android.com"><item><shape><gradient android:angle="270" android:startColor="#0B1626" android:endColor="#070E18"/></shape></item></layer-list>\n' > app/src/main/res/drawable/splash_bank.xml
-          printf '<resources><color name="bank_dark">#070E18</color></resources>\n' > app/src/main/res/values/bank_colors.xml
+          XMLNS=$(grep -o 'xmlns:android="[^"]*"' app/src/main/AndroidManifest.xml | head -n 1)
+          printf '<?xml version="1.0" encoding="utf-8"?>\n<layer-list %s><item><shape android:shape="rectangle"><gradient android:angle="270" android:startColor="#0B1626" android:endColor="#070E18"/></shape></item></layer-list>\n' "$XMLNS" > app/src/main/res/drawable/splash_bank.xml
+          printf '<?xml version="1.0" encoding="utf-8"?>\n<resources><color name="bank_dark">#070E18</color></resources>\n' > app/src/main/res/values/bank_colors.xml
           find app/src/main/res -name "strings.xml" | xargs -r sed -i 's|<string name="app_name">[^<]*</string>|<string name="app_name">Mi Cuenta</string>|g'
           grep -rlI --exclude-dir=".github" --exclude="*.zip" -i "huella" app/src/main/res | xargs -r sed -i 's/>[^<]*huella[^<]*</></gi'
           for F in $(find app/src/main/res -name "themes.xml" -o -name "styles.xml"); do
             sed -i 's/DarkActionBar/NoActionBar/g; s/\.Light"/.Light.NoActionBar"/g; s/\.DayNight"/.DayNight.NoActionBar"/g' "$F"
-            sed -i '/splash_bank/d; /bank_dark/d; /windowLightStatusBar/d' "$F"
+            sed -i '/android:windowBackground/d; /android:statusBarColor/d; /android:navigationBarColor/d; /android:windowLightStatusBar/d' "$F"
             sed -i 's|</style>|    <item name="android:windowBackground">@drawable/splash_bank</item>\n        <item name="android:statusBarColor">@color/bank_dark</item>\n        <item name="android:navigationBarColor">@color/bank_dark</item>\n        <item name="android:windowLightStatusBar">false</item>\n    </style>|g' "$F"
           done
-          python3 -c '
-          import glob, os, re
-          c = glob.glob("app/src/main/java/**/MainActivity.kt", recursive=True) + glob.glob("app/src/main/java/**/MainActivity.java", recursive=True)
-          if c:
-              p = c[0]; d = os.path.dirname(p); s = open(p, encoding="utf-8").read()
-              m = re.search(r"^\s*package\s+([A-Za-z0-9_.]+)", s, re.M)
-              pkg = f"package {m.group(1)}\n\n" if m else ""
-              code = pkg + "import android.app.AlertDialog;\nimport android.content.*;\nimport android.view.*;\nimport android.webkit.*;\nimport androidx.activity.*;\npublic final class BankBackHelper {\n  public static void attach(final ComponentActivity a) {\n    a.getOnBackPressedDispatcher().addCallback(a, new OnBackPressedCallback(true) {\n      @Override public void handleOnBackPressed() {\n        WebView w = find(a.getWindow().getDecorView());\n        if (w != null && w.canGoBack()) { w.goBack(); return; }\n        new AlertDialog.Builder(a).setTitle(\"Cerrar sesion\").setMessage(\"Deseas cerrar tu sesion actual?\").setNegativeButton(\"Cancelar\", null).setPositiveButton(\"Cerrar sesion\", (di, i) -> {\n          try { CookieManager.getInstance().removeAllCookies(null); CookieManager.getInstance().flush(); WebStorage.getInstance().deleteAllData(); } catch (Throwable ignored) {}\n          if (w != null) { try { w.evaluateJavascript(\"localStorage.clear();sessionStorage.clear();\", null); w.clearHistory(); w.clearCache(true); } catch (Throwable ignored) {} }\n          for (String n : new String[]{a.getPackageName() + \"_preferences\", \"auth\", \"session\", \"prefs\", \"app_prefs\", \"credigestor\"}) {\n            SharedPreferences.Editor e = a.getSharedPreferences(n, 0).edit();\n            for (String k : new String[]{\"session_token\",\"auth_token\",\"access_token\",\"refresh_token\",\"token\",\"jwt\",\"logged_in\",\"user_session\"}) e.remove(k);\n            e.apply();\n          }\n          Intent r = a.getPackageManager().getLaunchIntentForPackage(a.getPackageName());\n          if (r != null) { r.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TASK); a.startActivity(r); }\n          a.finish();\n        }).show();\n      }\n    });\n  }\n  private static WebView find(View v) {\n    if (v instanceof WebView) return (WebView) v;\n    if (v instanceof ViewGroup) { ViewGroup g = (ViewGroup) v; for (int i = 0; i < g.getChildCount(); i++) { WebView f = find(g.getChildAt(i)); if (f != null) return f; } }\n    return null;\n  }\n}\n"
-              open(os.path.join(d, "BankBackHelper.java"), "w", encoding="utf-8").write(code)
-              if "BankBackHelper.attach" not in s and "onBackPressedDispatcher" not in s:
-                  rep = r"\1\n        BankBackHelper.attach(this)" + ("" if p.endswith(".kt") else ";")
-                  open(p, "w", encoding="utf-8").write(re.sub(r"(super\.onCreate\s*\([^)]*\)\s*;?)", rep, s, count=1))
-          '
 
       - name: Configurar Java 17
         uses: actions/setup-java@v4
