@@ -10,37 +10,20 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-
-      - name: Limpiar textos
+      - name: Preparar proyecto limpio
         run: |
-          Z=$(ls *.zip 2>/dev/null | head -n 1 || true)
-          [ -n "$Z" ] && unzip -o "$Z" -x ".github/*"
-          find . -type f \( -name "*.xml" -o -name "*.html" -o -name "*.js" -o -name "*.ts" -o -name "*.tsx" -o -name "*.kt" -o -name "*.java" \) \
-            -not -path "./.git/*" -not -path "./.github/*" -not -path "*/build/*" \
-            -exec sed -i -E 's/[Hh]uella desactivada//g; s/[Ss]eguridad huella//g; s/[Pp]ortal [Cc]lientes/Mi Cuenta/g' {} +
-
+          rm -rf app build settings.gradle build.gradle gradle.properties
+          unzip -o CrediGestor-App-Definitivo.zip
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: '17'
-
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.7'
-
       - name: Compilar APK
-        run: |
-          G=$(find . -maxdepth 4 -name "gradlew" | head -n 1 || true)
-          if [ -n "$G" ]; then
-            cd "$(dirname "$G")"
-            chmod +x ./gradlew
-            ./gradlew assembleDebug --no-daemon
-          else
-            gradle assembleDebug --no-daemon
-          fi
-
+        run: gradle assembleDebug --no-daemon
       - uses: actions/upload-artifact@v4
         with:
           name: MiCuenta-APK
           path: "**/build/outputs/apk/debug/*.apk"
-          if-no-files-found: warn
