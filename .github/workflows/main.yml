@@ -13,31 +13,39 @@ jobs:
       - name: Descargar codigo fuente
         uses: actions/checkout@v4
 
-      - name: Descomprimir, limpiar textos de huella y aplicar estilo
+      - name: Limpiar etiquetas y fijar arranque centrado
         run: |
           ZIP_FILE=$(ls *.zip 2>/dev/null | head -n 1)
           [ -n "$ZIP_FILE" ] && unzip -o "$ZIP_FILE" -x ".github/*"
 
           python3 - << 'EOF'
-          import os, re
+          import glob, os, re
 
-          exts = (".kt", ".java", ".xml", ".html", ".js", ".ts", ".tsx", ".jsx")
-          patterns = [
-              r"Seguridad\s+huella\s+activada",
-              r"Seguridad\s+huella\s+desactivada",
-              r"Seguridad\s+huella\s+activa",
-              r"Seguridad\s+huella",
-              r"Huella\s+activada",
-              r"Huella\s+desactivada",
-              r"Huella\s+activa",
-          ]
-          combined = re.compile("|".join(patterns), re.IGNORECASE)
-          url_re = re.compile(r'loadUrl\s*\(\s*"(https?://[^"]+)"', re.IGNORECASE)
+          bad_word = re.compile(r"(seguridad|huella|biom[eé]tric)", re.IGNORECASE)
+          quoted_text = re.compile(r'(["\'])([^"\'\n]{1,120})\1')
+          xml_text = re.compile(r'>([^<\n]{1,120})<')
+          keep_line = re.compile(r"(setTitle|setSubtitle|setDescription|setNegativeButtonText|BiometricPrompt)", re.IGNORECASE)
+
+          def clean_code_line(line):
+              if keep_line.search(line):
+                  return line
+              def repl(m):
+                  q, inner = m.group(1), m.group(2)
+                  if bad_word.search(inner) and "/" not in inner and "." not in inner and "_" not in inner:
+                      return f"{q}{q}"
+                  return m.group(0)
+              return quoted_text.sub(repl, line)
+
+          def clean_xml(match):
+              inner = match.group(1)
+              if bad_word.search(inner) and "@" not in inner:
+                  return "><"
+              return match.group(0)
 
           for root, dirs, files in os.walk("."):
               dirs[:] = [d for d in dirs if d not in (".git", ".github", ".gradle", "build")]
               for fname in files:
-                  if not fname.endswith(exts):
+                  if not fname.endswith((".kt", ".java", ".xml", ".html", ".js", ".ts", ".tsx", ".jsx")):
                       continue
                   path = os.path.join(root, fname)
                   try:
@@ -46,14 +54,115 @@ jobs:
                   except OSError:
                       continue
 
-                  for u in url_re.findall(text):
-                      print(f"WEBVIEW_URL: {path} -> {u}")
+                  if fname.endswith((".xml", ".html")):
+                      updated = xml_text.sub(clean_xml, text)
+                      updated = re.sub(r'android:text="[^"]*(seguridad|huella|biom[eé]tric)[^"]*"', 'android:text=""', updated, flags=re.IGNORECASE)
+                  else:
+                      updated = "\n".join(clean_code_line(ln) for ln in text.splitlines())
+                      if text.endswith("\n"):
+                          updated += "\n"
 
-                  if combined.search(text):
-                      new_text = combined.sub("", text)
+                  if updated != text:
                       with open(path, "w", encoding="utf-8") as f:
-                          f.write(new_text)
-                      print(f"TEXTO_LIMPIADO: {path}")
+                          f.write(updated)
+
+          mains = glob.glob("app/src/main/java/**/MainActivity.kt", recursive=True) + \
+                  glob.glob("app/src/main/java/**/MainActivity.java", recursive=True)
+          if mains:
+              mp = mains[0]
+              mdir = os.path.dirname(mp)
+              src = open(mp, encoding="utf-8").read()
+              m = re.search(r"^\s*package\s+([A-Za-z0-9_.]+)", src, re.M)
+              pkg = f"package {m.group(1)};\n\n" if m else ""
+              splash = pkg + """import android.app.Activity;
+          import android.graphics.Color;
+          import android.graphics.Typeface;
+          import android.graphics.drawable.GradientDrawable;
+          import android.util.TypedValue;
+          import android.view.Gravity;
+          import android.view.View;
+          import android.view.ViewGroup;
+          import android.widget.FrameLayout;
+          import android.widget.LinearLayout;
+          import android.widget.TextView;
+
+          public final class BankSplash {
+              public static void show(final Activity activity) {
+                  final ViewGroup decor = (ViewGroup) activity.getWindow().getDecorView();
+                  decor.post(() -> {
+                      final FrameLayout overlay = new FrameLayout(activity);
+                      GradientDrawable bg = new GradientDrawable(
+                          GradientDrawable.Orientation.TOP_BOTTOM,
+                          new int[]{Color.parseColor("#0B1626"), Color.parseColor("#070E18")}
+                      );
+                      overlay.setBackground(bg);
+                      overlay.setClickable(true);
+                      overlay.setFocusable(true);
+                      overlay.setElevation(999f);
+
+                      LinearLayout box = new LinearLayout(activity);
+                      box.setOrientation(LinearLayout.VERTICAL);
+                      box.setGravity(Gravity.CENTER_HORIZONTAL);
+
+                      TextView crest = new TextView(activity);
+                      crest.setText("MC");
+                      crest.setTextColor(Color.parseColor("#C8A45D"));
+                      crest.setTypeface(Typeface.SERIF, Typeface.BOLD);
+                      crest.setTextSize(TypedValue.COMPLEX_UNIT_SP, 28);
+                      crest.setGravity(Gravity.CENTER);
+                      int size = (int) TypedValue.applyDimension(
+                          TypedValue.COMPLEX_UNIT_DIP, 92, activity.getResources().getDisplayMetrics()
+                      );
+                      GradientDrawable ring = new GradientDrawable();
+                      ring.setShape(GradientDrawable.OVAL);
+                      ring.setColor(Color.parseColor("#102138"));
+                      ring.setStroke(3, Color.parseColor("#C8A45D"));
+                      crest.setBackground(ring);
+                      box.addView(crest, new LinearLayout.LayoutParams(size, size));
+
+                      TextView title = new TextView(activity);
+                      title.setText("Mi Cuenta");
+                      title.setTextColor(Color.parseColor("#F5F2EB"));
+                      title.setTypeface(Typeface.SERIF, Typeface.NORMAL);
+                      title.setTextSize(TypedValue.COMPLEX_UNIT_SP, 26);
+                      title.setLetterSpacing(0.12f);
+                      LinearLayout.LayoutParams tp = new LinearLayout.LayoutParams(
+                          ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT
+                      );
+                      tp.topMargin = size / 4;
+                      box.addView(title, tp);
+
+                      View line = new View(activity);
+                      line.setBackgroundColor(Color.parseColor("#C8A45D"));
+                      LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(size, 2);
+                      lp.topMargin = size / 6;
+                      box.addView(line, lp);
+
+                      FrameLayout.LayoutParams bp = new FrameLayout.LayoutParams(
+                          ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.CENTER
+                      );
+                      overlay.addView(box, bp);
+                      decor.addView(overlay, new FrameLayout.LayoutParams(
+                          ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT
+                      ));
+                      overlay.bringToFront();
+
+                      box.setAlpha(0f);
+                      box.animate().alpha(1f).setDuration(380).start();
+                      overlay.postDelayed(() -> overlay.animate()
+                          .alpha(0f)
+                          .setDuration(420)
+                          .withEndAction(() -> decor.removeView(overlay))
+                          .start(), 1400);
+                  });
+              }
+          }
+          """
+              open(os.path.join(mdir, "BankSplash.java"), "w", encoding="utf-8").write(splash)
+              if "BankSplash.show" not in src:
+                  call = "BankSplash.show(this)" + ("" if mp.endswith(".kt") else ";")
+                  updated_main = re.sub(r"(super\.onCreate\s*\([^)]*\)\s*;?)", rf"\1\n        {call}", src, count=1)
+                  open(mp, "w", encoding="utf-8").write(updated_main)
           EOF
 
           mkdir -p app/src/main/res/drawable app/src/main/res/values
@@ -86,10 +195,3 @@ jobs:
           fi
 
       - name: Compilar APK
-        run: gradle assembleDebug --no-daemon
-
-      - name: Subir APK
-        uses: actions/upload-artifact@v4
-        with:
-          name: mi-cuenta-apk
-          path: app/build/outputs/apk/debug/app-debug.apk
