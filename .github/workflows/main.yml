@@ -6,8 +6,92 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: rm -rf app build settings.gradle build.gradle && unzip -o "*.zip"
+      - name: Habilitar subida de fotos y PDFs en WebView
+        run: |
+          python3 - << 'EOF'
+          import re
+
+          # 1. Agregar permisos al AndroidManifest.xml
+          manifest_path = "app/src/main/AndroidManifest.xml"
+          with open(manifest_path, "r", encoding="utf-8") as f:
+              manifest = f.read()
+
+          perms = '''
+              <uses-permission android:name="android.permission.CAMERA" />
+              <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" android:maxSdkVersion="32" />
+              <uses-permission android:name="android.permission.READ_MEDIA_IMAGES" />
+          '''
+          if "READ_MEDIA_IMAGES" not in manifest:
+              manifest = manifest.replace("<application", perms + "\n    <application", 1)
+              with open(manifest_path, "w", encoding="utf-8") as f:
+                  f.write(manifest)
+
+          # 2. Agregar selector de archivos (onShowFileChooser) a MainActivity.java
+          java_path = "app/src/main/java/com/angelmg/yotepresto/MainActivity.java"
+          with open(java_path, "r", encoding="utf-8") as f:
+              java_code = f.read()
+
+          if "onShowFileChooser" not in java_code:
+              imports = (
+                  "import android.content.Intent;\n"
+                  "import android.net.Uri;\n"
+                  "import android.webkit.ValueCallback;\n"
+                  "import android.webkit.WebChromeClient;\n"
+                  "import android.webkit.WebView;\n"
+              )
+              java_code = re.sub(r"(package\s+[\w.]+;\s*)", r"\1\n" + imports, java_code, count=1)
+
+              fields = (
+                  "\n    private ValueCallback<Uri[]> mFilePathCallback;\n"
+                  "    private static final int FILECHOOSER_RESULTCODE = 1001;\n"
+              )
+              java_code = re.sub(r"(public\s+class\s+MainActivity\s+[^{]+\{)", r"\1" + fields, java_code, count=1)
+
+              chrome_client = """
+                  webView.setWebChromeClient(new WebChromeClient() {
+                      @Override
+                      public boolean onShowFileChooser(WebView webView, ValueCallback<Uri[]> filePathCallback, FileChooserParams fileChooserParams) {
+                          if (mFilePathCallback != null) {
+                              mFilePathCallback.onReceiveValue(null);
+                          }
+                          mFilePathCallback = filePathCallback;
+                          Intent intent = new Intent(Intent.ACTION_GET_CONTENT);
+                          intent.addCategory(Intent.CATEGORY_OPENABLE);
+                          intent.setType("*/*");
+                          String[] mimeTypes = {"image/*", "application/pdf"};
+                          intent.putExtra(Intent.EXTRA_MIME_TYPES, mimeTypes);
+                          startActivityForResult(Intent.createChooser(intent, "Seleccionar comprobante"), FILECHOOSER_RESULTCODE);
+                          return true;
+                      }
+                  });
+              """
+              java_code = re.sub(r"(\w+\.loadUrl\()", chrome_client + r"\n        \1", java_code, count=1)
+
+              activity_result = """
+              @Override
+              protected void onActivityResult(int requestCode, int resultCode, Intent data) {
+                  if (requestCode == FILECHOOSER_RESULTCODE) {
+                      if (mFilePathCallback != null) {
+                          Uri[] results = null;
+                          if (resultCode == RESULT_OK && data != null && data.getData() != null) {
+                              results = new Uri[]{data.getData()};
+                          }
+                          mFilePathCallback.onReceiveValue(results);
+                          mFilePathCallback = null;
+                      }
+                      return;
+                  }
+                  super.onActivityResult(requestCode, resultCode, data);
+              }
+              """
+              last_brace = java_code.rfind("}")
+              java_code = java_code[:last_brace] + activity_result + "\n}\n"
+
+              with open(java_path, "w", encoding="utf-8") as f:
+                  f.write(java_code)
+          EOF
       - uses: actions/setup-java@v4
-        with: { distribution: temurin, java-version: '17' }
+        with: { distribution: 'temurin', java-version: '17' }
       - uses: gradle/actions/setup-gradle@v4
         with: { gradle-version: '8.7' }
       - run: gradle assembleDebug --no-daemon
