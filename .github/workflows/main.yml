@@ -5,13 +5,55 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: { distribution: 'temurin', java-version: '17' }
+
+      - name: Generar llave fija si no existe
+        run: |
+          if [ ! -f "release-key.jks" ]; then
+            keytool -genkey -v -keystore release-key.jks -keyalg RSA -keysize 2048 -validity 10000 -alias micuenta -storepass AngelMG2026 -keypass AngelMG2026 -dname "CN=MiCuenta, OU=App, O=AngelMG, L=Monterrey, S=NL, C=MX"
+            git config user.name "github-actions"
+            git config user.email "github-actions@github.com"
+            git add release-key.jks
+            git commit -m "Guardar llave fija para actualizaciones"
+            git push
+          fi
+
       - run: rm -rf app build settings.gradle build.gradle && unzip -o "*.zip"
-      - name: Habilitar camara, galeria y PDFs en WebView
+
+      - name: Configurar firma fija, version automatica, camara y galeria
+        env:
+          RUN_NUM: ${{ github.run_number }}
         run: |
           python3 - << 'EOF'
-          import re
+          import re, os
 
-          # 1. Agregar permisos y FileProvider al AndroidManifest.xml
+          # 1. Configurar firma fija y subir versionCode automaticamente en app/build.gradle
+          gradle_path = "app/build.gradle"
+          with open(gradle_path, "r", encoding="utf-8") as f:
+              gradle = f.read()
+
+          run_num = str(int(os.environ.get("RUN_NUM", "1")) + 100)
+          gradle = re.sub(r"versionCode\s+\d+", f"versionCode {run_num}", gradle)
+
+          signing_block = """
+              signingConfigs {
+                  release {
+                      storeFile file("../../release-key.jks")
+                      storePassword "AngelMG2026"
+                      keyAlias "micuenta"
+                      keyPassword "AngelMG2026"
+                  }
+              }
+          """
+          if "signingConfigs" not in gradle:
+              gradle = gradle.replace("buildTypes {", signing_block + "\n    buildTypes {", 1)
+              gradle = re.sub(r"(debug\s*\{)", r"\1\n            signingConfig signingConfigs.release", gradle, count=1)
+
+          with open(gradle_path, "w", encoding="utf-8") as f:
+              f.write(gradle)
+
+          # 2. Agregar permisos y FileProvider al AndroidManifest.xml
           manifest_path = "app/src/main/AndroidManifest.xml"
           with open(manifest_path, "r", encoding="utf-8") as f:
               manifest = f.read()
@@ -42,8 +84,7 @@ jobs:
           with open(manifest_path, "w", encoding="utf-8") as f:
               f.write(manifest)
 
-          # 2. Crear file_paths.xml para guardar fotos temporales de la camara
-          import os
+          # 3. Crear file_paths.xml para la camara
           os.makedirs("app/src/main/res/xml", exist_ok=True)
           with open("app/src/main/res/xml/file_paths.xml", "w", encoding="utf-8") as f:
               f.write('''<?xml version="1.0" encoding="utf-8"?>
@@ -53,7 +94,7 @@ jobs:
           </paths>
           ''')
 
-          # 3. Agregar selector combinado (Camara + Galeria + PDF) a MainActivity.java
+          # 4. Agregar selector combinado (Camara + Galeria + PDF) a MainActivity.java
           java_path = "app/src/main/java/com/angelmg/yotepresto/MainActivity.java"
           with open(java_path, "r", encoding="utf-8") as f:
               java_code = f.read()
@@ -64,7 +105,6 @@ jobs:
                   "import android.content.Intent;\n"
                   "import android.content.pm.PackageManager;\n"
                   "import android.net.Uri;\n"
-                  "import android.os.Build;\n"
                   "import android.provider.MediaStore;\n"
                   "import android.webkit.ValueCallback;\n"
                   "import android.webkit.WebChromeClient;\n"
@@ -152,24 +192,3 @@ jobs:
                                   results = new Uri[]{cameraPhotoUri};
                               }
                           }
-                          mFilePathCallback.onReceiveValue(results);
-                          mFilePathCallback = null;
-                      }
-                      return;
-                  }
-                  super.onActivityResult(requestCode, resultCode, data);
-              }
-              """
-              last_brace = java_code.rfind("}")
-              java_code = java_code[:last_brace] + activity_result + "\n}\n"
-
-              with open(java_path, "w", encoding="utf-8") as f:
-                  f.write(java_code)
-          EOF
-      - uses: actions/setup-java@v4
-        with: { distribution: 'temurin', java-version: '17' }
-      - uses: gradle/actions/setup-gradle@v4
-        with: { gradle-version: '8.7' }
-      - run: gradle assembleDebug --no-daemon
-      - uses: actions/upload-artifact@v4
-        with: { name: MiCuenta-APK, path: "**/build/outputs/apk/debug/*.apk" }
