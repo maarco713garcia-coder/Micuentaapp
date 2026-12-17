@@ -6,48 +6,91 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: rm -rf app build settings.gradle build.gradle && unzip -o "*.zip"
-      - name: Habilitar subida de fotos y PDFs en WebView
+      - name: Habilitar camara, galeria y PDFs en WebView
         run: |
           python3 - << 'EOF'
           import re
 
-          # 1. Agregar permisos al AndroidManifest.xml
+          # 1. Agregar permisos y FileProvider al AndroidManifest.xml
           manifest_path = "app/src/main/AndroidManifest.xml"
           with open(manifest_path, "r", encoding="utf-8") as f:
               manifest = f.read()
 
           perms = '''
               <uses-permission android:name="android.permission.CAMERA" />
+              <uses-feature android:name="android.hardware.camera" android:required="false" />
               <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" android:maxSdkVersion="32" />
               <uses-permission android:name="android.permission.READ_MEDIA_IMAGES" />
           '''
           if "READ_MEDIA_IMAGES" not in manifest:
               manifest = manifest.replace("<application", perms + "\n    <application", 1)
-              with open(manifest_path, "w", encoding="utf-8") as f:
-                  f.write(manifest)
 
-          # 2. Agregar selector de archivos (onShowFileChooser) a MainActivity.java
+          provider_xml = '''
+                  <provider
+                      android:name="androidx.core.content.FileProvider"
+                      android:authorities="${applicationId}.fileprovider"
+                      android:exported="false"
+                      android:grantUriPermissions="true">
+                      <meta-data
+                          android:name="android.support.FILE_PROVIDER_PATHS"
+                          android:resource="@xml/file_paths" />
+                  </provider>
+          '''
+          if "FileProvider" not in manifest:
+              manifest = manifest.replace("</application>", provider_xml + "\n    </application>", 1)
+
+          with open(manifest_path, "w", encoding="utf-8") as f:
+              f.write(manifest)
+
+          # 2. Crear file_paths.xml para guardar fotos temporales de la camara
+          import os
+          os.makedirs("app/src/main/res/xml", exist_ok=True)
+          with open("app/src/main/res/xml/file_paths.xml", "w", encoding="utf-8") as f:
+              f.write('''<?xml version="1.0" encoding="utf-8"?>
+          <paths>
+              <cache-path name="cache" path="." />
+              <external-cache-path name="external_cache" path="." />
+          </paths>
+          ''')
+
+          # 3. Agregar selector combinado (Camara + Galeria + PDF) a MainActivity.java
           java_path = "app/src/main/java/com/angelmg/yotepresto/MainActivity.java"
           with open(java_path, "r", encoding="utf-8") as f:
               java_code = f.read()
 
           if "onShowFileChooser" not in java_code:
               imports = (
+                  "import android.Manifest;\n"
                   "import android.content.Intent;\n"
+                  "import android.content.pm.PackageManager;\n"
                   "import android.net.Uri;\n"
+                  "import android.os.Build;\n"
+                  "import android.provider.MediaStore;\n"
                   "import android.webkit.ValueCallback;\n"
                   "import android.webkit.WebChromeClient;\n"
                   "import android.webkit.WebView;\n"
+                  "import androidx.core.app.ActivityCompat;\n"
+                  "import androidx.core.content.ContextCompat;\n"
+                  "import androidx.core.content.FileProvider;\n"
+                  "import java.io.File;\n"
+                  "import java.io.IOException;\n"
+                  "import java.text.SimpleDateFormat;\n"
+                  "import java.util.Date;\n"
+                  "import java.util.Locale;\n"
               )
               java_code = re.sub(r"(package\s+[\w.]+;\s*)", r"\1\n" + imports, java_code, count=1)
 
               fields = (
                   "\n    private ValueCallback<Uri[]> mFilePathCallback;\n"
+                  "    private Uri cameraPhotoUri;\n"
                   "    private static final int FILECHOOSER_RESULTCODE = 1001;\n"
               )
               java_code = re.sub(r"(public\s+class\s+MainActivity\s+[^{]+\{)", r"\1" + fields, java_code, count=1)
 
               chrome_client = """
+                  if (ContextCompat.checkSelfPermission(this, Manifest.permission.CAMERA) != PackageManager.PERMISSION_GRANTED) {
+                      ActivityCompat.requestPermissions(this, new String[]{Manifest.permission.CAMERA}, 2001);
+                  }
                   webView.setWebChromeClient(new WebChromeClient() {
                       @Override
                       public boolean onShowFileChooser(WebView webView, ValueCallback<Uri[]> filePathCallback, FileChooserParams fileChooserParams) {
@@ -55,12 +98,41 @@ jobs:
                               mFilePathCallback.onReceiveValue(null);
                           }
                           mFilePathCallback = filePathCallback;
-                          Intent intent = new Intent(Intent.ACTION_GET_CONTENT);
-                          intent.addCategory(Intent.CATEGORY_OPENABLE);
-                          intent.setType("*/*");
+
+                          Intent takePictureIntent = new Intent(MediaStore.ACTION_IMAGE_CAPTURE);
+                          if (takePictureIntent.resolveActivity(getPackageManager()) != null) {
+                              File photoFile = null;
+                              try {
+                                  String timeStamp = new SimpleDateFormat("yyyyMMdd_HHmmss", Locale.getDefault()).format(new Date());
+                                  photoFile = File.createTempFile("TICKET_" + timeStamp + "_", ".jpg", getCacheDir());
+                              } catch (IOException ex) {
+                                  photoFile = null;
+                              }
+                              if (photoFile != null) {
+                                  cameraPhotoUri = FileProvider.getUriForFile(MainActivity.this, getPackageName() + ".fileprovider", photoFile);
+                                  takePictureIntent.putExtra(MediaStore.EXTRA_OUTPUT, cameraPhotoUri);
+                                  takePictureIntent.addFlags(Intent.FLAG_GRANT_WRITE_URI_PERMISSION | Intent.FLAG_GRANT_READ_URI_PERMISSION);
+                              } else {
+                                  takePictureIntent = null;
+                              }
+                          } else {
+                              takePictureIntent = null;
+                          }
+
+                          Intent contentSelectionIntent = new Intent(Intent.ACTION_GET_CONTENT);
+                          contentSelectionIntent.addCategory(Intent.CATEGORY_OPENABLE);
+                          contentSelectionIntent.setType("*/*");
                           String[] mimeTypes = {"image/*", "application/pdf"};
-                          intent.putExtra(Intent.EXTRA_MIME_TYPES, mimeTypes);
-                          startActivityForResult(Intent.createChooser(intent, "Seleccionar comprobante"), FILECHOOSER_RESULTCODE);
+                          contentSelectionIntent.putExtra(Intent.EXTRA_MIME_TYPES, mimeTypes);
+
+                          Intent chooserIntent = new Intent(Intent.ACTION_CHOOSER);
+                          chooserIntent.putExtra(Intent.EXTRA_INTENT, contentSelectionIntent);
+                          chooserIntent.putExtra(Intent.EXTRA_TITLE, "Subir comprobante");
+                          if (takePictureIntent != null) {
+                              chooserIntent.putExtra(Intent.EXTRA_INITIAL_INTENTS, new Intent[]{takePictureIntent});
+                          }
+
+                          startActivityForResult(chooserIntent, FILECHOOSER_RESULTCODE);
                           return true;
                       }
                   });
@@ -73,8 +145,12 @@ jobs:
                   if (requestCode == FILECHOOSER_RESULTCODE) {
                       if (mFilePathCallback != null) {
                           Uri[] results = null;
-                          if (resultCode == RESULT_OK && data != null && data.getData() != null) {
-                              results = new Uri[]{data.getData()};
+                          if (resultCode == RESULT_OK) {
+                              if (data != null && data.getData() != null) {
+                                  results = new Uri[]{data.getData()};
+                              } else if (cameraPhotoUri != null) {
+                                  results = new Uri[]{cameraPhotoUri};
+                              }
                           }
                           mFilePathCallback.onReceiveValue(results);
                           mFilePathCallback = null;
