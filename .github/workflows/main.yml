@@ -53,7 +53,7 @@ jobs:
           with open(gradle_path, "w", encoding="utf-8") as f:
               f.write(gradle)
 
-          # 2. Agregar permisos y FileProvider al AndroidManifest.xml
+          # 2. Agregar permisos, queries de camara (Android 11+) y FileProvider
           manifest_path = "app/src/main/AndroidManifest.xml"
           with open(manifest_path, "r", encoding="utf-8") as f:
               manifest = f.read()
@@ -63,6 +63,11 @@ jobs:
               <uses-feature android:name="android.hardware.camera" android:required="false" />
               <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" android:maxSdkVersion="32" />
               <uses-permission android:name="android.permission.READ_MEDIA_IMAGES" />
+              <queries>
+                  <intent>
+                      <action android:name="android.media.action.IMAGE_CAPTURE" />
+                  </intent>
+              </queries>
           '''
           if "READ_MEDIA_IMAGES" not in manifest:
               manifest = manifest.replace("<application", perms + "\n    <application", 1)
@@ -188,7 +193,3 @@ jobs:
                           if (resultCode == RESULT_OK) {
                               if (data != null && data.getData() != null) {
                                   results = new Uri[]{data.getData()};
-                              } else if (cameraPhotoUri != null) {
-                                  results = new Uri[]{cameraPhotoUri};
-                              }
-                          }
