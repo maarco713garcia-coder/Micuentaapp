@@ -15,10 +15,50 @@ jobs:
       - name: Preparar app
         run: |
           mkdir -p app/src/main/java/com/yoteprestomg/app app/src/main/res/xml
+          if [ ! -f release.jks ]; then
+            keytool -genkeypair -v -keystore release.jks -keyalg RSA -keysize 2048 -validity 10000 -alias yoteprestomg -storepass YoTePresto2026 -keypass YoTePresto2026 -dname "CN=YoTePrestoMG, OU=App, O=YoTePrestoMG, L=Monterrey, ST=NL, C=MX"
+            git config user.name "github-actions"
+            git config user.email "actions@github.com"
+            git add release.jks
+            git commit -m "Llave fija APK"
+            git push
+          fi
           printf "pluginManagement { repositories { google(); mavenCentral(); gradlePluginPortal() } }\ndependencyResolutionManagement { repositoriesMode.set(RepositoriesMode.FAIL_ON_PROJECT_REPOS); repositories { google(); mavenCentral() } }\ninclude ':app'\n" > settings.gradle
           printf "plugins { id 'com.android.application' version '8.2.2' apply false }\n" > build.gradle
           printf "android.useAndroidX=true\n" > gradle.properties
-          printf "plugins { id 'com.android.application' }\nandroid { namespace 'com.yoteprestomg.app'; compileSdk 34; defaultConfig { applicationId 'com.yoteprestomg.app'; minSdk 24; targetSdk 34; versionCode 2; versionName '1.1' }; compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 } }\ndependencies { implementation 'androidx.appcompat:appcompat:1.6.1' }\n" > app/build.gradle
+          cat << 'EOF' > app/build.gradle
+          plugins { id 'com.android.application' }
+          android {
+            namespace 'com.yoteprestomg.app'
+            compileSdk 34
+            defaultConfig {
+              applicationId 'com.yoteprestomg.app'
+              minSdk 24
+              targetSdk 34
+              versionCode ${{ github.run_number }}
+              versionName '1.${{ github.run_number }}'
+            }
+            signingConfigs {
+              release {
+                storeFile file('../release.jks')
+                storePassword 'YoTePresto2026'
+                keyAlias 'yoteprestomg'
+                keyPassword 'YoTePresto2026'
+              }
+            }
+            buildTypes {
+              release {
+                signingConfig signingConfigs.release
+                minifyEnabled false
+              }
+            }
+            compileOptions {
+              sourceCompatibility JavaVersion.VERSION_17
+              targetCompatibility JavaVersion.VERSION_17
+            }
+          }
+          dependencies { implementation 'androidx.appcompat:appcompat:1.6.1' }
+          EOF
           printf '<?xml version="1.0" encoding="utf-8"?><paths><cache-path name="c" path="."/></paths>' > app/src/main/res/xml/file_paths.xml
           printf '<?xml version="1.0" encoding="utf-8"?>\n<manifest xmlns:android="http://schemas.%s/apk/res/android">\n' "android.com" > app/src/main/AndroidManifest.xml
           cat << 'EOF' >> app/src/main/AndroidManifest.xml
@@ -122,10 +162,10 @@ jobs:
           }
           EOF
       - name: Compilar
-        run: gradle assembleDebug
+        run: gradle assembleRelease
       - name: Subir APK
         uses: actions/upload-artifact@v4
         with:
           name: YoTePrestoMG-APK
-          path: app/build/outputs/apk/debug/app-debug.apk
+          path: app/build/outputs/apk/release/app-release.apk
           if-no-files-found: error
