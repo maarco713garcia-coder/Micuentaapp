@@ -5,10 +5,6 @@ on:
     branches: [ main ]
   workflow_dispatch:
 
-env:
-  APP_URL: "https://bolt.host"
-  APP_NAME: "YoTePrestoMG"
-
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -23,15 +19,12 @@ jobs:
           distribution: 'temurin'
           java-version: '17'
 
-      - name: Configurar Android SDK
-        uses: android-actions/setup-android@v3
-
       - name: Configurar Gradle
         uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.7'
 
-      - name: Crear proyecto Android completo desde cero
+      - name: Crear proyecto Android
         run: |
           mkdir -p app/src/main/java/com/yoteprestomg/app
           mkdir -p app/src/main/res/xml
@@ -92,7 +85,6 @@ jobs:
           }
           dependencies {
               implementation 'androidx.appcompat:appcompat:1.6.1'
-              implementation 'com.google.android.material:material:1.11.0'
               implementation 'androidx.webkit:webkit:1.10.0'
           }
           EOF
@@ -241,3 +233,6 @@ jobs:
 
                           Intent chooserIntent = new Intent(Intent.ACTION_CHOOSER);
                           chooserIntent.putExtra(Intent.EXTRA_INTENT, contentSelectionIntent);
+                          chooserIntent.putExtra(Intent.EXTRA_TITLE, "Seleccionar comprobante");
+                          chooserIntent.putExtra(Intent.EXTRA_INITIAL_INTENTS, intentArray);
+
