@@ -20,9 +20,8 @@ jobs:
           printf "android.useAndroidX=true\n" > gradle.properties
           printf "plugins { id 'com.android.application' }\nandroid { namespace 'com.yoteprestomg.app'; compileSdk 34; defaultConfig { applicationId 'com.yoteprestomg.app'; minSdk 24; targetSdk 34; versionCode 1; versionName '1.0' }; compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 } }\ndependencies { implementation 'androidx.appcompat:appcompat:1.6.1' }\n" > app/build.gradle
           printf '<?xml version="1.0" encoding="utf-8"?><paths><cache-path name="c" path="."/></paths>' > app/src/main/res/xml/file_paths.xml
-          cat << 'EOF' > app/src/main/AndroidManifest.xml
-          <?xml version="1.0" encoding="utf-8"?>
-          <manifest xmlns:android="http://android.com">
+          printf '<?xml version="1.0" encoding="utf-8"?>\n<manifest xmlns:android="http://schemas.%s/apk/res/android">\n' "android.com" > app/src/main/AndroidManifest.xml
+          cat << 'EOF' >> app/src/main/AndroidManifest.xml
             <uses-permission android:name="android.permission.INTERNET"/>
             <uses-permission android:name="android.permission.CAMERA"/>
             <queries>
