@@ -16,7 +16,7 @@ jobs:
           gradle-version: '8.7'
       - name: Preparar app
         run: |
-          mkdir -p app/src/main/java/com/yoteprestomg/cliente app/src/main/res/xml
+          mkdir -p app/src/main/java/com/yoteprestomg/cliente app/src/main/res/xml app/src/main/res/drawable
           if [ ! -f release.jks ]; then
             keytool -genkeypair -v -keystore release.jks -keyalg RSA -sigalg SHA256withRSA -keysize 2048 -validity 10000 -alias yoteprestomg -storepass YoTePresto2026 -keypass YoTePresto2026 -dname "CN=YoTePrestoMG, OU=App, O=YoTePrestoMG, L=Monterrey, ST=NL, C=MX"
             git config user.name "github-actions"
@@ -63,6 +63,14 @@ jobs:
           }
           dependencies { implementation 'androidx.appcompat:appcompat:1.6.1' }
           EOF
+          printf '<?xml version="1.0" encoding="utf-8"?>\n<vector xmlns:android="http://schemas.%s/apk/res/android" android:width="108dp" android:height="108dp" android:viewportWidth="108" android:viewportHeight="108">\n' "android.com" > app/src/main/res/drawable/ic_launcher.xml
+          cat << 'EOF' >> app/src/main/res/drawable/ic_launcher.xml
+            <path android:fillColor="#0B1D42" android:pathData="M0,0h108v108h-108z"/>
+            <path android:fillColor="#1E3A8A" android:pathData="M24,34h60c4.4,0 8,3.6 8,8v32c0,4.4 -3.6,8 -8,8H24c-4.4,0 -8,-3.6 -8,-8V42C16,37.6 19.6,34 24,34z"/>
+            <path android:fillColor="#C8A45D" android:pathData="M68,50h24v16H68c-4.4,0 -8,-3.6 -8,-8S63.6,50 68,50z"/>
+            <path android:fillColor="#FFFFFF" android:pathData="M69,58m-3,0a3,3 0,1 1,6 0a3,3 0,1 1,-6 0"/>
+          </vector>
+          EOF
           printf '<?xml version="1.0" encoding="utf-8"?><paths><cache-path name="c" path="."/></paths>' > app/src/main/res/xml/file_paths.xml
           printf '<?xml version="1.0" encoding="utf-8"?>\n<manifest xmlns:android="http://schemas.%s/apk/res/android">\n' "android.com" > app/src/main/AndroidManifest.xml
           cat << 'EOF' >> app/src/main/AndroidManifest.xml
@@ -75,7 +83,7 @@ jobs:
               <intent><action android:name="android.media.action.IMAGE_CAPTURE"/></intent>
               <intent><action android:name="android.intent.action.GET_CONTENT"/><data android:mimeType="*/*"/></intent>
             </queries>
-            <application android:label="YoTePrestoMG" android:usesCleartextTraffic="true" android:theme="@style/Theme.AppCompat.NoActionBar">
+            <application android:label="YoTePrestoMG" android:icon="@drawable/ic_launcher" android:roundIcon="@drawable/ic_launcher" android:usesCleartextTraffic="true" android:theme="@style/Theme.AppCompat.NoActionBar">
               <provider android:name="androidx.core.content.FileProvider" android:authorities="${applicationId}.fileprovider" android:exported="false" android:grantUriPermissions="true">
                 <meta-data android:name="android.support.FILE_PROVIDER_PATHS" android:resource="@xml/file_paths"/>
               </provider>
@@ -163,14 +171,3 @@ jobs:
                 cb = null;
               } else super.onActivityResult(r, c, d);
             }
-            public void onBackPressed() { if (w.canGoBack()) w.goBack(); else super.onBackPressed(); }
-          }
-          EOF
-      - name: Compilar
-        run: gradle assembleRelease
-      - name: Subir APK
-        uses: actions/upload-artifact@v4
-        with:
-          name: YoTePrestoMG-APK
-          path: app/build/outputs/apk/release/app-release.apk
-          if-no-files-found: error
