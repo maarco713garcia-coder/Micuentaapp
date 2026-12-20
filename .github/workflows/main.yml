@@ -171,3 +171,5 @@ jobs:
                 cb = null;
               } else super.onActivityResult(r, c, d);
             }
+          }
+          EOF
