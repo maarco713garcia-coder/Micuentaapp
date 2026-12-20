@@ -17,12 +17,12 @@ jobs:
       - name: Preparar app
         run: |
           mkdir -p app/src/main/java/com/yoteprestomg/cliente app/src/main/res/xml app/src/main/res/drawable
-          if [ ! -f release.jks ]; then
-            keytool -genkeypair -v -keystore release.jks -keyalg RSA -sigalg SHA256withRSA -keysize 2048 -validity 10000 -alias yoteprestomg -storepass YoTePresto2026 -keypass YoTePresto2026 -dname "CN=YoTePrestoMG, OU=App, O=YoTePrestoMG, L=Monterrey, ST=NL, C=MX"
+          if [ ! -f miopica.jks ]; then
+            keytool -genkeypair -v -keystore miopica.jks -keyalg RSA -sigalg SHA256withRSA -keysize 2048 -validity 10000 -alias yoteprestomg -storepass YoTePresto2026 -keypass YoTePresto2026 -dname "CN=YoTePrestoMG, OU=App, O=YoTePrestoMG, L=Monterrey, ST=NL, C=MX"
             git config user.name "github-actions"
             git config user.email "actions@github.com"
-            git add release.jks
-            git commit -m "Llave fija APK"
+            git add miopica.jks
+            git commit -m "Llave fija miopica"
             git push
           fi
           printf "pluginManagement { repositories { google(); mavenCentral(); gradlePluginPortal() } }\ndependencyResolutionManagement { repositoriesMode.set(RepositoriesMode.FAIL_ON_PROJECT_REPOS); repositories { google(); mavenCentral() } }\ninclude ':app'\n" > settings.gradle
@@ -42,7 +42,7 @@ jobs:
             }
             signingConfigs {
               release {
-                storeFile file('../release.jks')
+                storeFile file('../miopica.jks')
                 storePassword 'YoTePresto2026'
                 keyAlias 'yoteprestomg'
                 keyPassword 'YoTePresto2026'
@@ -83,7 +83,7 @@ jobs:
               <intent><action android:name="android.media.action.IMAGE_CAPTURE"/></intent>
               <intent><action android:name="android.intent.action.GET_CONTENT"/><data android:mimeType="*/*"/></intent>
             </queries>
-            <application android:label="YoTePrestoMG" android:icon="@drawable/ic_launcher" android:roundIcon="@drawable/ic_launcher" android:usesCleartextTraffic="true" android:theme="@style/Theme.AppCompat.NoActionBar">
+            <application android:label="Yo Te Presto MG" android:icon="@drawable/ic_launcher" android:roundIcon="@drawable/ic_launcher" android:usesCleartextTraffic="true" android:theme="@style/Theme.AppCompat.NoActionBar">
               <provider android:name="androidx.core.content.FileProvider" android:authorities="${applicationId}.fileprovider" android:exported="false" android:grantUriPermissions="true">
                 <meta-data android:name="android.support.FILE_PROVIDER_PATHS" android:resource="@xml/file_paths"/>
               </provider>
