@@ -16,9 +16,9 @@ jobs:
           gradle-version: '8.7'
       - name: Preparar app
         run: |
-          mkdir -p app/src/main/java/com/yoteprestomg/app app/src/main/res/xml
+          mkdir -p app/src/main/java/com/yoteprestomg/cliente app/src/main/res/xml
           if [ ! -f release.jks ]; then
-            keytool -genkeypair -v -keystore release.jks -keyalg RSA -keysize 2048 -validity 10000 -alias yoteprestomg -storepass YoTePresto2026 -keypass YoTePresto2026 -dname "CN=YoTePrestoMG, OU=App, O=YoTePrestoMG, L=Monterrey, ST=NL, C=MX"
+            keytool -genkeypair -v -keystore release.jks -keyalg RSA -sigalg SHA256withRSA -keysize 2048 -validity 10000 -alias yoteprestomg -storepass YoTePresto2026 -keypass YoTePresto2026 -dname "CN=YoTePrestoMG, OU=App, O=YoTePrestoMG, L=Monterrey, ST=NL, C=MX"
             git config user.name "github-actions"
             git config user.email "actions@github.com"
             git add release.jks
@@ -31,10 +31,10 @@ jobs:
           cat << 'EOF' > app/build.gradle
           plugins { id 'com.android.application' }
           android {
-            namespace 'com.yoteprestomg.app'
+            namespace 'com.yoteprestomg.cliente'
             compileSdk 34
             defaultConfig {
-              applicationId 'com.yoteprestomg.app'
+              applicationId 'com.yoteprestomg.cliente'
               minSdk 24
               targetSdk 34
               versionCode ${{ github.run_number }}
@@ -46,6 +46,8 @@ jobs:
                 storePassword 'YoTePresto2026'
                 keyAlias 'yoteprestomg'
                 keyPassword 'YoTePresto2026'
+                enableV1Signing true
+                enableV2Signing true
               }
             }
             buildTypes {
@@ -66,6 +68,7 @@ jobs:
           cat << 'EOF' >> app/src/main/AndroidManifest.xml
             <uses-permission android:name="android.permission.INTERNET"/>
             <uses-permission android:name="android.permission.CAMERA"/>
+            <uses-feature android:name="android.hardware.camera" android:required="false"/>
             <uses-permission android:name="android.permission.READ_MEDIA_IMAGES"/>
             <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" android:maxSdkVersion="32"/>
             <queries>
@@ -82,8 +85,8 @@ jobs:
             </application>
           </manifest>
           EOF
-          cat << 'EOF' > app/src/main/java/com/yoteprestomg/app/MainActivity.java
-          package com.yoteprestomg.app;
+          cat << 'EOF' > app/src/main/java/com/yoteprestomg/cliente/MainActivity.java
+          package com.yoteprestomg.cliente;
           import android.Manifest;
           import android.app.Activity;
           import android.content.ClipData;
