@@ -25,10 +25,175 @@ jobs:
             git commit -m "Llave fija YoTePrestoMG"
             git push
           fi
-          printf "pluginManagement { repositories { google(); mavenCentral(); gradlePluginPortal() } }\ndependencyResolutionManagement { repositoriesMode.set(RepositoriesMode.FAIL_ON_PROJECT_REPOS); repositories { google(); mavenCentral() } }\ninclude ':app'\n" > settings.gradle
-          printf "plugins { id 'com.android.application' version '8.2.2' apply false }\n" > build.gradle
-          printf "android.useAndroidX=true\n" > gradle.properties
-          printf "plugins { id 'com.android.application' }\nandroid {\n  namespace 'com.yoteprestomg.cliente'\n  compileSdk 34\n  defaultConfig {\n    applicationId 'com.yoteprestomg.cliente'\n    minSdk 24\n    targetSdk 34\n    versionCode 3\n    versionName '1.2'\n  }\n  signingConfigs {\n    release {\n      storeFile file('../yoteprestomg.jks')\n      storePassword 'YoTePresto2026'\n      keyAlias 'yoteprestomg'\n      keyPassword 'YoTePresto2026'\n    }\n  }\n  buildTypes {\n    release {\n      signingConfig signingConfigs.release\n      minifyEnabled false\n    }\n  }\n  compileOptions {\n    sourceCompatibility JavaVersion.VERSION_17\n    targetCompatibility JavaVersion.VERSION_17\n  }\n}\ndependencies { implementation 'androidx.appcompat:appcompat:1.6.1' }\n" > app/build.gradle
-          printf '<?xml version="1.0" encoding="utf-8"?>\n<vector xmlns:android="http://schemas.%s/apk/res/android" android:width="108dp" android:height="108dp" android:viewportWidth="108" android:viewportHeight="108">\n  <path android:fillColor="#0B1D42" android:pathData="M0,0h108v108h-108z"/>\n  <path android:fillColor="#1E3A8A" android:pathData="M24,34h60c4.4,0 8,3.6 8,8v32c0,4.4 -3.6,8 -8,8H24c-4.4,0 -8,-3.6 -8,-8V42C16,37.6 19.6,34 24,34z"/>\n  <path android:fillColor="#C8A45D" android:pathData="M68,50h24v16H68c-4.4,0 -8,-3.6 -8,-8S63.6,50 68,50z"/>\n  <path android:fillColor="#FFFFFF" android:pathData="M69,58m-3,0a3,3 0,1 1,6 0a3,3 0,1 1,-6 0"/>\n</vector>\n' "android.com" > app/src/main/res/drawable/ic_launcher.xml
-          printf '<?xml version="1.0" encoding="utf-8"?><paths><cache-path name="c" path="."/></paths>' > app/src/main/res/xml/file_paths.xml
-          printf '<?xml version="1.0" encoding="utf-8"?>\n<manifest xmlns:android="http://schemas.%s/apk/res/android">\n  <uses-permission android:name="android.permission.INTERNET"/>\n  <uses-permission android:name="android.permission.CAMERA"/>\n  <uses-permission android:name="android.permission.RECORD_AUDIO"/>\n  <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS"/>\n  <uses-feature android:name="android.hardware.camera" android:required="false"/>\n  <uses-permission android:name="android.permission.READ_MEDIA_IMAGES"/>\n  <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" android:maxSdkVersion="32"/>\n  <queries>\n    <intent><action android:name="android.media.action.IMAGE_CAPTURE"/></intent>\n    <intent><action android:name="android.intent.action.GET_CONTENT"/><data android:mimeType="*/*"/></intent>\n  </queries>\n  <application android:label="Yo Te Presto MG" android:icon="@drawable/ic_launcher" android:roundIcon="@drawable/ic_launcher" android:usesCleartextTraffic="true" android:theme="@style/Theme.AppCompat.NoActionBar">\n    <provider android:name="androidx.core.content.FileProvider" android:authorities="com.yoteprestomg.cliente.fileprovider" android:exported="false" android:grantUriPermissions="true">\n      <meta-data android:name="android.support.FILE_PROVIDER_PATHS" android:resource="@xml/file_paths"/>\n    </provider>\n    <activity android:name=".MainActivity" android:exported="true" android:configChanges="orientation|screenSize">\n      <intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter>\n    </activity>\n  </application>\n</manifest>\n' "android.com" > app/src/main/AndroidManifest.xml
+
+          cat << 'EOF' > settings.gradle
+          pluginManagement { repositories { google(); mavenCentral(); gradlePluginPortal() } }
+          dependencyResolutionManagement { repositoriesMode.set(RepositoriesMode.FAIL_ON_PROJECT_REPOS); repositories { google(); mavenCentral() } }
+          include ':app'
+          EOF
+
+          cat << 'EOF' > build.gradle
+          plugins { id 'com.android.application' version '8.2.2' apply false }
+          EOF
+
+          echo "android.useAndroidX=true" > gradle.properties
+
+          cat << 'EOF' > app/build.gradle
+          plugins { id 'com.android.application' }
+          android {
+            namespace 'com.yoteprestomg.cliente'
+            compileSdk 34
+            defaultConfig {
+              applicationId 'com.yoteprestomg.cliente'
+              minSdk 24
+              targetSdk 34
+              versionCode 3
+              versionName '1.2'
+            }
+            signingConfigs {
+              release {
+                storeFile file('../yoteprestomg.jks')
+                storePassword 'YoTePresto2026'
+                keyAlias 'yoteprestomg'
+                keyPassword 'YoTePresto2026'
+              }
+            }
+            buildTypes {
+              release {
+                signingConfig signingConfigs.release
+                minifyEnabled false
+              }
+            }
+            compileOptions {
+              sourceCompatibility JavaVersion.VERSION_17
+              targetCompatibility JavaVersion.VERSION_17
+            }
+          }
+          dependencies { implementation 'androidx.appcompat:appcompat:1.6.1' }
+          EOF
+
+          cat << 'EOF' > app/src/main/res/drawable/ic_launcher.xml
+          <?xml version="1.0" encoding="utf-8"?>
+          <vector xmlns:android="http://android.com" android:width="108dp" android:height="108dp" android:viewportWidth="108" android:viewportHeight="108">
+            <path android:fillColor="#0B1D42" android:pathData="M0,0h108v108h-108z"/>
+            <path android:fillColor="#1E3A8A" android:pathData="M24,34h60c4.4,0 8,3.6 8,8v32c0,4.4 -3.6,8 -8,8H24c-4.4,0 -8,-3.6 -8,-8V42C16,37.6 19.6,34 24,34z"/>
+            <path android:fillColor="#C8A45D" android:pathData="M68,50h24v16H68c-4.4,0 -8,-3.6 -8,-8S63.6,50 68,50z"/>
+            <path android:fillColor="#FFFFFF" android:pathData="M69,58m-3,0a3,3 0,1 1,6 0a3,3 0,1 1,-6 0"/>
+          </vector>
+          EOF
+
+          cat << 'EOF' > app/src/main/res/xml/file_paths.xml
+          <?xml version="1.0" encoding="utf-8"?>
+          <paths><cache-path name="c" path="."/></paths>
+          EOF
+
+          cat << 'EOF' > app/src/main/AndroidManifest.xml
+          <?xml version="1.0" encoding="utf-8"?>
+          <manifest xmlns:android="http://android.com">
+            <uses-permission android:name="android.permission.INTERNET"/>
+            <uses-permission android:name="android.permission.CAMERA"/>
+            <uses-permission android:name="android.permission.RECORD_AUDIO"/>
+            <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS"/>
+            <uses-feature android:name="android.hardware.camera" android:required="false"/>
+            <uses-permission android:name="android.permission.READ_MEDIA_IMAGES"/>
+            <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" android:maxSdkVersion="32"/>
+            <queries>
+              <intent><action android:name="android.media.action.IMAGE_CAPTURE"/></intent>
+              <intent><action android:name="android.intent.action.GET_CONTENT"/><data android:mimeType="*/*"/></intent>
+            </queries>
+            <application android:label="Yo Te Presto MG" android:icon="@drawable/ic_launcher" android:roundIcon="@drawable/ic_launcher" android:usesCleartextTraffic="true" android:theme="@style/Theme.AppCompat.NoActionBar">
+              <provider android:name="androidx.core.content.FileProvider" android:authorities="com.yoteprestomg.cliente.fileprovider" android:exported="false" android:grantUriPermissions="true">
+                <meta-data android:name="android.support.FILE_PROVIDER_PATHS" android:resource="@xml/file_paths"/>
+              </provider>
+              <activity android:name=".MainActivity" android:exported="true" android:configChanges="orientation|screenSize">
+                <intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter>
+              </activity>
+            </application>
+          </manifest>
+          EOF
+
+          cat << 'EOF' > app/src/main/java/com/yoteprestomg/cliente/MainActivity.java
+          package com.yoteprestomg.cliente;
+
+          import android.Manifest;
+          import android.app.Activity;
+          import android.app.AlertDialog;
+          import android.content.ClipData;
+          import android.content.Intent;
+          import android.content.pm.PackageManager;
+          import android.net.Uri;
+          import android.os.Build;
+          import android.os.Bundle;
+          import android.provider.MediaStore;
+          import android.webkit.*;
+          import androidx.activity.OnBackPressedCallback;
+          import androidx.appcompat.app.AppCompatActivity;
+          import androidx.core.app.ActivityCompat;
+          import androidx.core.content.*;
+          import java.io.File;
+          import java.util.ArrayList;
+          import java.util.List;
+
+          public class MainActivity extends AppCompatActivity {
+            WebView w;
+            ValueCallback<Uri[]> cb;
+            Uri cam;
+
+            @Override
+            protected void onCreate(Bundle b) {
+              super.onCreate(b);
+              w = new WebView(this);
+              setContentView(w);
+
+              List<String> perms = new ArrayList<>();
+              if (ContextCompat.checkSelfPermission(this, Manifest.permission.CAMERA) != PackageManager.PERMISSION_GRANTED)
+                perms.add(Manifest.permission.CAMERA);
+              if (ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED)
+                perms.add(Manifest.permission.RECORD_AUDIO);
+              if (Build.VERSION.SDK_INT >= 33 && ContextCompat.checkSelfPermission(this, Manifest.permission.READ_MEDIA_IMAGES) != PackageManager.PERMISSION_GRANTED)
+                perms.add(Manifest.permission.READ_MEDIA_IMAGES);
+              else if (Build.VERSION.SDK_INT < 33 && ContextCompat.checkSelfPermission(this, Manifest.permission.READ_EXTERNAL_STORAGE) != PackageManager.PERMISSION_GRANTED)
+                perms.add(Manifest.permission.READ_EXTERNAL_STORAGE);
+              if (!perms.isEmpty())
+                ActivityCompat.requestPermissions(this, perms.toArray(new String[0]), 1);
+
+              WebSettings s = w.getSettings();
+              s.setJavaScriptEnabled(true);
+              s.setDomStorageEnabled(true);
+              s.setAllowFileAccess(true);
+              s.setAllowContentAccess(true);
+              s.setDatabaseEnabled(true);
+              s.setMediaPlaybackRequiresUserGesture(false);
+
+              w.setWebViewClient(new WebViewClient() {
+                @Override
+                public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest req) {
+                  String url = req.getUrl().toString();
+                  if (url.startsWith("http://") || url.startsWith("https://")) return false;
+                  try { startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(url))); } catch (Exception e) {}
+                  return true;
+                }
+              });
+
+              w.setWebChromeClient(new WebChromeClient() {
+                @Override
+                public void onPermissionRequest(final PermissionRequest request) {
+                  runOnUiThread(() -> request.grant(request.getResources()));
+                }
+
+                @Override
+                public boolean onShowFileChooser(WebView v, ValueCallback<Uri[]> f, FileChooserParams p) {
+                  if (cb != null) cb.onReceiveValue(null);
+                  cb = f;
+                  cam = null;
+                  Intent cap = new Intent(MediaStore.ACTION_IMAGE_CAPTURE);
+                  try {
+                    File img = File.createTempFile("IMG_", ".jpg", getCacheDir());
+                    cam = FileProvider.getUriForFile(MainActivity.this, getPackageName() + ".fileprovider", img);
+                    cap.putExtra(MediaStore.EXTRA_OUTPUT, cam);
+                    cap.setClipData(ClipData.newRawUri("", cam));
+                    cap.addFlags(Intent.FLAG_GRANT_WRITE_URI_PERMISSION | Intent.FLAG_GRANT_READ_URI_PERMISSION);
+                  } catch (Exception e) { cap = null; }
+
+                  Intent get = new Intent(Intent.ACTION_GET_CONTENT);
+                  get.addCategory(Intent.CATEGORY_OPENABLE);
