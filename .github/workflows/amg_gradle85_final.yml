@@ -1,0 +1,455 @@
+name: Build Mi Cuenta AMG APK
+
+on:
+  push:
+    branches: [ main, master ]
+    paths-ignore:
+      - 'signing/**'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          java-version: '17'
+          distribution: 'temurin'
+
+      - name: Set up Gradle 8.5
+        uses: gradle/actions/setup-gradle@v3
+        with:
+          gradle-version: '8.5'
+
+      - name: Ensure Persistent Signing Keystore
+        run: |
+          mkdir -p signing
+          if [ ! -f signing/release-key.jks ]; then
+            keytool -genkey -v -keystore signing/release-key.jks -keyalg RSA -keysize 2048 -validity 10000 -alias amgkey -storepass yoteprestomg2026 -keypass yoteprestomg2026 -dname "CN=YoTePrestoMG, OU=App, O=AMG, L=Monterrey, ST=NL, C=MX"
+            git config user.name "github-actions[bot]"
+            git config user.email "github-actions[bot]@users.noreply.github.com"
+            git add signing/release-key.jks
+            git commit -m "Guardar llave fija de firma APK"
+            git push
+          fi
+
+      - name: Process App Icon
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq imagemagick
+          SRC=$(find . -maxdepth 4 -not -path '*/.*' -type f \( -iname "*.png" -o -iname "*.jpg" -o -iname "*.jpeg" -o -iname "*.webp" \) | head -n 1)
+          mkdir -p temp_icon
+          if [ -n "$SRC" ]; then
+            echo "Usando imagen del repositorio: $SRC"
+            convert "$SRC" -fuzz 15% -trim +repage -gravity center -background "#0F172A" -extent "%[fx:min(w,h)]x%[fx:min(w,h)]" temp_icon/base.png
+          else
+            echo "Generando icono Mi Cuenta AMG..."
+            convert -size 512x512 xc:"#0F172A"               -fill "#1E3A8A" -stroke "#D4AF37" -strokewidth 14 -draw "roundrectangle 18,18 494,494 95,95"               -fill "#D4AF37" -stroke "#B45309" -strokewidth 4 -draw "circle 256,175 256,105"               -fill "#FDE047" -stroke "#B45309" -strokewidth 4 -draw "circle 215,215 215,155"               -fill "#FACC15" -stroke "#92400E" -strokewidth 4 -draw "circle 295,215 295,155"               -fill "#FFFFFF" -stroke none -gravity center -pointsize 58 -annotate +0+75 "MI CUENTA"               -fill "#FACC15" -stroke none -gravity center -pointsize 46 -annotate +0+135 "PRESTAMOS"               temp_icon/base.png
+          fi
+          for pair in "mipmap-mdpi:48" "mipmap-hdpi:72" "mipmap-xhdpi:96" "mipmap-xxhdpi:144" "mipmap-xxxhdpi:192"; do
+            dir="${pair%%:*}"
+            sz="${pair##*:}"
+            mkdir -p "app/src/main/res/$dir"
+            convert temp_icon/base.png -resize "${sz}x${sz}!" "app/src/main/res/$dir/ic_launcher.png"
+            cp "app/src/main/res/$dir/ic_launcher.png" "app/src/main/res/$dir/ic_launcher_round.png"
+          done
+          rm -rf temp_icon
+
+      - name: Generate Android Project Structure
+        env:
+          RUN_NUM: ${{ github.run_number }}
+        run: |
+          mkdir -p app/src/main/java/com/yoteprestomg/app
+          mkdir -p app/src/main/res/xml
+          mkdir -p app/src/main/res/values
+          cp signing/release-key.jks app/release-key.jks
+
+          cat << 'EOF' > settings.gradle
+          rootProject.name = "Mi Cuenta AMG"
+          include ':app'
+          EOF
+
+          cat << 'EOF' > build.gradle
+          buildscript {
+              repositories {
+                  google()
+                  mavenCentral()
+              }
+              dependencies {
+                  classpath 'com.android.tools.build:gradle:8.2.2'
+              }
+          }
+          allprojects {
+              repositories {
+                  google()
+                  mavenCentral()
+              }
+          }
+          EOF
+
+          cat << 'EOF' > gradle.properties
+          android.useAndroidX=true
+          android.enableJetifier=true
+          org.gradle.jvmargs=-Xmx2048m
+          EOF
+
+          cat << EOF > app/build.gradle
+          apply plugin: 'com.android.application'
+
+          android {
+              namespace 'com.yoteprestomg.app'
+              compileSdk 34
+
+              defaultConfig {
+                  applicationId "com.yoteprestomg.app"
+                  minSdk 24
+                  targetSdk 34
+                  versionCode ${RUN_NUM}
+                  versionName "1.0.${RUN_NUM}"
+              }
+
+              signingConfigs {
+                  release {
+                      storeFile file("release-key.jks")
+                      storePassword "yoteprestomg2026"
+                      keyAlias "amgkey"
+                      keyPassword "yoteprestomg2026"
+                      v1SigningEnabled true
+                      v2SigningEnabled true
+                  }
+              }
+
+              buildTypes {
+                  release {
+                      signingConfig signingConfigs.release
+                      minifyEnabled false
+                  }
+              }
+
+              compileOptions {
+                  sourceCompatibility JavaVersion.VERSION_17
+                  targetCompatibility JavaVersion.VERSION_17
+              }
+          }
+
+          dependencies {
+              implementation 'androidx.appcompat:appcompat:1.6.1'
+              implementation 'com.google.android.material:material:1.11.0'
+          }
+          EOF
+
+          cat << 'EOF' > app/src/main/res/values/strings.xml
+          <resources>
+              <string name="app_name">Mi Cuenta AMG</string>
+          </resources>
+          EOF
+
+          cat << 'EOF' > app/src/main/res/values/styles.xml
+          <resources>
+              <style name="AppTheme" parent="Theme.MaterialComponents.DayNight.NoActionBar">
+                  <item name="colorPrimary">#0F172A</item>
+                  <item name="colorPrimaryDark">#090E1A</item>
+                  <item name="colorAccent">#D4AF37</item>
+              </style>
+          </resources>
+          EOF
+
+          cat << 'EOF' > app/src/main/res/xml/file_paths.xml
+          <?xml version="1.0" encoding="utf-8"?>
+          <paths>
+              <external-cache-path name="my_images" path="/" />
+              <cache-path name="cache_images" path="/" />
+              <files-path name="files" path="/" />
+          </paths>
+          EOF
+
+          cat << 'EOF' > app/src/main/AndroidManifest.xml
+          <?xml version="1.0" encoding="utf-8"?>
+          <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+              <uses-permission android:name="android.permission.INTERNET" />
+              <uses-permission android:name="android.permission.CAMERA" />
+              <uses-permission android:name="android.permission.RECORD_AUDIO" />
+              <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />
+              <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" android:maxSdkVersion="32" />
+              <uses-permission android:name="android.permission.READ_MEDIA_IMAGES" />
+
+              <uses-feature android:name="android.hardware.camera" android:required="false" />
+              <uses-feature android:name="android.hardware.microphone" android:required="false" />
+
+              <queries>
+                  <intent>
+                      <action android:name="android.media.action.IMAGE_CAPTURE" />
+                  </intent>
+                  <intent>
+                      <action android:name="android.intent.action.GET_CONTENT" />
+                      <data android:mimeType="*/*" />
+                  </intent>
+              </queries>
+
+              <application
+                  android:allowBackup="true"
+                  android:icon="@mipmap/ic_launcher"
+                  android:roundIcon="@mipmap/ic_launcher_round"
+                  android:label="@string/app_name"
+                  android:theme="@style/AppTheme"
+                  android:usesCleartextTraffic="true">
+
+                  <provider
+                      android:name="androidx.core.content.FileProvider"
+                      android:authorities="${applicationId}.fileprovider"
+                      android:exported="false"
+                      android:grantUriPermissions="true">
+                      <meta-data
+                          android:name="android.support.FILE_PROVIDER_PATHS"
+                          android:resource="@xml/file_paths" />
+                  </provider>
+
+                  <activity
+                      android:name=".MainActivity"
+                      android:exported="true"
+                      android:label="@string/app_name"
+                      android:configChanges="orientation|screenSize|keyboardHidden">
+                      <intent-filter android:label="@string/app_name">
+                          <action android:name="android.intent.action.MAIN" />
+                          <category android:name="android.intent.category.LAUNCHER" />
+                      </intent-filter>
+                  </activity>
+              </application>
+          </manifest>
+          EOF
+
+          cat << 'EOF' > app/src/main/java/com/yoteprestomg/app/MainActivity.java
+          package com.yoteprestomg.app;
+
+          import android.Manifest;
+          import android.app.Activity;
+          import android.app.AlertDialog;
+          import android.content.Intent;
+          import android.content.pm.PackageManager;
+          import android.net.Uri;
+          import android.os.Build;
+          import android.os.Bundle;
+          import android.provider.MediaStore;
+          import android.provider.Settings;
+          import android.webkit.CookieManager;
+          import android.webkit.PermissionRequest;
+          import android.webkit.ValueCallback;
+          import android.webkit.WebChromeClient;
+          import android.webkit.WebSettings;
+          import android.webkit.WebView;
+          import android.webkit.WebViewClient;
+
+          import androidx.annotation.NonNull;
+          import androidx.appcompat.app.AppCompatActivity;
+          import androidx.core.app.ActivityCompat;
+          import androidx.core.content.ContextCompat;
+          import androidx.core.content.FileProvider;
+
+          import java.io.File;
+          import java.io.IOException;
+          import java.text.SimpleDateFormat;
+          import java.util.ArrayList;
+          import java.util.Date;
+          import java.util.List;
+          import java.util.Locale;
+
+          public class MainActivity extends AppCompatActivity {
+
+              private WebView webView;
+              private ValueCallback<Uri[]> filePathCallback;
+              private Uri cameraImageUri;
+              private PermissionRequest pendingWebPermissionRequest;
+
+              private static final int FILE_CHOOSER_REQUEST = 1001;
+              private static final int PERMISSION_REQUEST = 1002;
+              private static final int WEB_MEDIA_PERMISSION_REQUEST = 1003;
+              private static final String PORTAL_URL = "https://pc-loan-management-a-fyip.bolt.host/mi-cuenta";
+
+              @Override
+              protected void onCreate(Bundle savedInstanceState) {
+                  super.onCreate(savedInstanceState);
+
+                  webView = new WebView(this);
+                  setContentView(webView);
+
+                  checkAndRequestPermissions();
+
+                  CookieManager.getInstance().setAcceptCookie(true);
+                  CookieManager.getInstance().setAcceptThirdPartyCookies(webView, true);
+
+                  WebSettings settings = webView.getSettings();
+                  settings.setJavaScriptEnabled(true);
+                  settings.setDomStorageEnabled(true);
+                  settings.setDatabaseEnabled(true);
+                  settings.setAllowFileAccess(true);
+                  settings.setAllowContentAccess(true);
+                  settings.setMediaPlaybackRequiresUserGesture(false);
+
+                  webView.setWebViewClient(new WebViewClient());
+
+                  webView.setWebChromeClient(new WebChromeClient() {
+                      @Override
+                      public void onPermissionRequest(final PermissionRequest request) {
+                          runOnUiThread(() -> {
+                              boolean hasCamera = ContextCompat.checkSelfPermission(MainActivity.this, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED;
+                              boolean hasAudio = ContextCompat.checkSelfPermission(MainActivity.this, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED;
+
+                              if (hasCamera && hasAudio) {
+                                  request.grant(request.getResources());
+                              } else {
+                                  pendingWebPermissionRequest = request;
+                                  ActivityCompat.requestPermissions(
+                                      MainActivity.this,
+                                      new String[]{Manifest.permission.CAMERA, Manifest.permission.RECORD_AUDIO},
+                                      WEB_MEDIA_PERMISSION_REQUEST
+                                  );
+                              }
+                          });
+                      }
+
+                      @Override
+                      public boolean onShowFileChooser(WebView webView, ValueCallback<Uri[]> filePathCallback, FileChooserParams fileChooserParams) {
+                          if (MainActivity.this.filePathCallback != null) {
+                              MainActivity.this.filePathCallback.onReceiveValue(null);
+                          }
+                          MainActivity.this.filePathCallback = filePathCallback;
+
+                          Intent takePictureIntent = new Intent(MediaStore.ACTION_IMAGE_CAPTURE);
+                          if (takePictureIntent.resolveActivity(getPackageManager()) != null) {
+                              File photoFile = null;
+                              try {
+                                  String timeStamp = new SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(new Date());
+                                  File storageDir = getExternalCacheDir();
+                                  photoFile = File.createTempFile("IMG_" + timeStamp + "_", ".jpg", storageDir);
+                                  cameraImageUri = FileProvider.getUriForFile(MainActivity.this, getPackageName() + ".fileprovider", photoFile);
+                                  takePictureIntent.putExtra(MediaStore.EXTRA_OUTPUT, cameraImageUri);
+                              } catch (IOException ex) {
+                                  cameraImageUri = null;
+                              }
+                          }
+
+                          Intent contentSelectionIntent = new Intent(Intent.ACTION_GET_CONTENT);
+                          contentSelectionIntent.addCategory(Intent.CATEGORY_OPENABLE);
+                          contentSelectionIntent.setType("*/*");
+                          String[] mimeTypes = {"image/*", "application/pdf"};
+                          contentSelectionIntent.putExtra(Intent.EXTRA_MIME_TYPES, mimeTypes);
+
+                          Intent[] intentArray;
+                          if (cameraImageUri != null) {
+                              intentArray = new Intent[]{takePictureIntent};
+                          } else {
+                              intentArray = new Intent[0];
+                          }
+
+                          Intent chooserIntent = new Intent(Intent.ACTION_CHOOSER);
+                          chooserIntent.putExtra(Intent.EXTRA_INTENT, contentSelectionIntent);
+                          chooserIntent.putExtra(Intent.EXTRA_TITLE, "Seleccionar foto o PDF");
+                          chooserIntent.putExtra(Intent.EXTRA_INITIAL_INTENTS, intentArray);
+
+                          startActivityForResult(chooserIntent, FILE_CHOOSER_REQUEST);
+                          return true;
+                      }
+                  });
+
+                  webView.loadUrl(PORTAL_URL);
+              }
+
+              @Override
+              public void onRequestPermissionsResult(int requestCode, @NonNull String[] permissions, @NonNull int[] grantResults) {
+                  super.onRequestPermissionsResult(requestCode, permissions, grantResults);
+                  if (requestCode == WEB_MEDIA_PERMISSION_REQUEST && pendingWebPermissionRequest != null) {
+                      boolean allGranted = grantResults.length > 0;
+                      for (int res : grantResults) {
+                          if (res != PackageManager.PERMISSION_GRANTED) {
+                              allGranted = false;
+                              break;
+                          }
+                      }
+                      if (allGranted) {
+                          pendingWebPermissionRequest.grant(pendingWebPermissionRequest.getResources());
+                      } else {
+                          pendingWebPermissionRequest.deny();
+                          new AlertDialog.Builder(this)
+                              .setTitle("Permisos requeridos")
+                              .setMessage("Activa Cámara y Micrófono en Ajustes para grabar el Video Compromiso.")
+                              .setPositiveButton("Ir a Ajustes", (d, w) -> {
+                                  Intent intent = new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS);
+                                  intent.setData(Uri.fromParts("package", getPackageName(), null));
+                                  startActivity(intent);
+                              })
+                              .setNegativeButton("Cancelar", null)
+                              .show();
+                      }
+                      pendingWebPermissionRequest = null;
+                  }
+              }
+
+              @Override
+              protected void onActivityResult(int requestCode, int resultCode, Intent data) {
+                  super.onActivityResult(requestCode, resultCode, data);
+                  if (requestCode == FILE_CHOOSER_REQUEST) {
+                      if (filePathCallback == null) return;
+                      Uri[] results = null;
+                      if (resultCode == Activity.RESULT_OK) {
+                          if (data != null && data.getData() != null) {
+                              results = new Uri[]{data.getData()};
+                          } else if (cameraImageUri != null) {
+                              results = new Uri[]{cameraImageUri};
+                          }
+                      }
+                      filePathCallback.onReceiveValue(results);
+                      filePathCallback = null;
+                  }
+              }
+
+              private void checkAndRequestPermissions() {
+                  List<String> perms = new ArrayList<>();
+                  if (ContextCompat.checkSelfPermission(this, Manifest.permission.CAMERA) != PackageManager.PERMISSION_GRANTED) {
+                      perms.add(Manifest.permission.CAMERA);
+                  }
+                  if (ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+                      perms.add(Manifest.permission.RECORD_AUDIO);
+                  }
+                  if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                      if (ContextCompat.checkSelfPermission(this, Manifest.permission.READ_MEDIA_IMAGES) != PackageManager.PERMISSION_GRANTED) {
+                          perms.add(Manifest.permission.READ_MEDIA_IMAGES);
+                      }
+                  } else {
+                      if (ContextCompat.checkSelfPermission(this, Manifest.permission.READ_EXTERNAL_STORAGE) != PackageManager.PERMISSION_GRANTED) {
+                          perms.add(Manifest.permission.READ_EXTERNAL_STORAGE);
+                      }
+                  }
+                  if (!perms.isEmpty()) {
+                      ActivityCompat.requestPermissions(this, perms.toArray(new String[0]), PERMISSION_REQUEST);
+                  }
+              }
+
+              @Override
+              public void onBackPressed() {
+                  if (webView != null && webView.canGoBack()) {
+                      webView.goBack();
+                  } else {
+                      super.onBackPressed();
+                  }
+              }
+          }
+          EOF
+
+      - name: Build Release APK
+        run: |
+          gradle assembleRelease
+          cp app/build/outputs/apk/release/app-release.apk "app/build/outputs/apk/release/Mi-Cuenta-AMG.apk"
+
+      - name: Upload APK Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: Mi-Cuenta-AMG
+          path: app/build/outputs/apk/release/Mi-Cuenta-AMG.apk
