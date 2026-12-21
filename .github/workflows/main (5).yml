@@ -1,0 +1,456 @@
+name: Build Mi Cuenta AMG APK
+
+on:
+  push:
+    branches: [ main, master ]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          java-version: '17'
+          distribution: 'temurin'
+
+      - name: Generate Android Project Structure
+        run: |
+          mkdir -p app/src/main/java/com/yoteprestomg/app
+          mkdir -p app/src/main/res/xml
+          mkdir -p app/src/main/res/values
+          mkdir -p gradle/wrapper
+
+          cat << 'EOF' > settings.gradle
+          rootProject.name = "Mi Cuenta AMG"
+          include ':app'
+          EOF
+
+          cat << 'EOF' > build.gradle
+          buildscript {
+              repositories {
+                  google()
+                  mavenCentral()
+              }
+              dependencies {
+                  classpath 'com.android.tools.build:gradle:8.2.2'
+              }
+          }
+          allprojects {
+              repositories {
+                  google()
+                  mavenCentral()
+              }
+          }
+          EOF
+
+          cat << 'EOF' > gradle.properties
+          android.useAndroidX=true
+          android.enableJetifier=true
+          org.gradle.jvmargs=-Xmx2048m
+          EOF
+
+          cat << 'EOF' > app/build.gradle
+          apply plugin: 'com.android.application'
+
+          android {
+              namespace 'com.yoteprestomg.app'
+              compileSdk 34
+
+              defaultConfig {
+                  applicationId "com.yoteprestomg.app"
+                  minSdk 24
+                  targetSdk 34
+                  versionCode ${{ github.run_number }}
+                  versionName "1.0.${{ github.run_number }}"
+              }
+
+              signingConfigs {
+                  release {
+                      storeFile file("release-key.jks")
+                      storePassword "yoteprestomg2026"
+                      keyAlias "amgkey"
+                      keyPassword "yoteprestomg2026"
+                  }
+              }
+
+              buildTypes {
+                  release {
+                      signingConfig signingConfigs.release
+                      minifyEnabled false
+                  }
+              }
+
+              compileOptions {
+                  sourceCompatibility JavaVersion.VERSION_17
+                  targetCompatibility JavaVersion.VERSION_17
+              }
+          }
+
+          dependencies {
+              implementation 'androidx.appcompat:appcompat:1.6.1'
+              implementation 'androidx.biometric:biometric:1.1.0'
+              implementation 'com.google.android.material:material:1.11.0'
+          }
+          EOF
+
+          cat << 'EOF' > app/src/main/res/values/strings.xml
+          <resources>
+              <string name="app_name">Mi Cuenta AMG</string>
+          </resources>
+          EOF
+
+          cat << 'EOF' > app/src/main/res/values/styles.xml
+          <resources>
+              <style name="AppTheme" parent="Theme.MaterialComponents.DayNight.NoActionBar">
+                  <item name="colorPrimary">#0B1626</item>
+                  <item name="colorPrimaryDark">#070E18</item>
+                  <item name="colorAccent">#C8A45D</item>
+              </style>
+          </resources>
+          EOF
+
+          cat << 'EOF' > app/src/main/res/xml/file_paths.xml
+          <?xml version="1.0" encoding="utf-8"?>
+          <paths>
+              <external-cache-path name="my_images" path="/" />
+              <cache-path name="cache_images" path="/" />
+              <files-path name="files" path="/" />
+          </paths>
+          EOF
+
+          cat << 'EOF' > app/src/main/AndroidManifest.xml
+          <?xml version="1.0" encoding="utf-8"?>
+          <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+              <uses-permission android:name="android.permission.INTERNET" />
+              <uses-permission android:name="android.permission.CAMERA" />
+              <uses-permission android:name="android.permission.USE_BIOMETRIC" />
+              <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" android:maxSdkVersion="32" />
+              <uses-permission android:name="android.permission.READ_MEDIA_IMAGES" />
+
+              <queries>
+                  <intent>
+                      <action android:name="android.media.action.IMAGE_CAPTURE" />
+                  </intent>
+                  <intent>
+                      <action android:name="android.intent.action.GET_CONTENT" />
+                      <data android:mimeType="*/*" />
+                  </intent>
+              </queries>
+
+              <application
+                  android:allowBackup="true"
+                  android:label="@string/app_name"
+                  android:theme="@style/AppTheme"
+                  android:usesCleartextTraffic="true">
+
+                  <provider
+                      android:name="androidx.core.content.FileProvider"
+                      android:authorities="${applicationId}.fileprovider"
+                      android:exported="false"
+                      android:grantUriPermissions="true">
+                      <meta-data
+                          android:name="android.support.FILE_PROVIDER_PATHS"
+                          android:resource="@xml/file_paths" />
+                  </provider>
+
+                  <activity
+                      android:name=".MainActivity"
+                      android:exported="true"
+                      android:configChanges="orientation|screenSize|keyboardHidden">
+                      <intent-filter>
+                          <action android:name="android.intent.action.MAIN" />
+                          <category android:name="android.intent.category.LAUNCHER" />
+                      </intent-filter>
+                  </activity>
+              </application>
+          </manifest>
+          EOF
+
+          cat << 'EOF' > app/src/main/java/com/yoteprestomg/app/MainActivity.java
+          package com.yoteprestomg.app;
+
+          import android.Manifest;
+          import android.app.Activity;
+          import android.content.Intent;
+          import android.content.SharedPreferences;
+          import android.content.pm.PackageManager;
+          import android.net.Uri;
+          import android.os.Build;
+          import android.os.Bundle;
+          import android.provider.MediaStore;
+          import android.webkit.JavascriptInterface;
+          import android.webkit.PermissionRequest;
+          import android.webkit.ValueCallback;
+          import android.webkit.WebChromeClient;
+          import android.webkit.WebSettings;
+          import android.webkit.WebView;
+          import android.webkit.WebViewClient;
+          import android.widget.Toast;
+
+          import androidx.annotation.NonNull;
+          import androidx.appcompat.app.AppCompatActivity;
+          import androidx.biometric.BiometricPrompt;
+          import androidx.core.app.ActivityCompat;
+          import androidx.core.content.ContextCompat;
+          import androidx.core.content.FileProvider;
+
+          import java.io.File;
+          import java.io.IOException;
+          import java.text.SimpleDateFormat;
+          import java.util.ArrayList;
+          import java.util.Date;
+          import java.util.List;
+          import java.util.Locale;
+          import java.util.concurrent.Executor;
+
+          public class MainActivity extends AppCompatActivity {
+
+              private WebView webView;
+              private ValueCallback<Uri[]> filePathCallback;
+              private Uri cameraImageUri;
+              private static final int FILE_CHOOSER_REQUEST = 1001;
+              private static final int PERMISSION_REQUEST = 1002;
+              private static final String PORTAL_URL = "https://pc-loan-management-a-fyip.bolt.host/mi-cuenta";
+
+              @Override
+              protected void onCreate(Bundle savedInstanceState) {
+                  super.onCreate(savedInstanceState);
+
+                  webView = new WebView(this);
+                  setContentView(webView);
+
+                  checkAndRequestPermissions();
+
+                  WebSettings settings = webView.getSettings();
+                  settings.setJavaScriptEnabled(true);
+                  settings.setDomStorageEnabled(true);
+                  settings.setAllowFileAccess(true);
+                  settings.setAllowContentAccess(true);
+                  settings.setMediaPlaybackRequiresUserGesture(false);
+
+                  webView.addJavascriptInterface(new AndroidBridge(), "AndroidBiometric");
+
+                  webView.setWebViewClient(new WebViewClient() {
+                      @Override
+                      public void onPageFinished(WebView view, String url) {
+                          super.onPageFinished(view, url);
+                          injectPortalEnhancements();
+                      }
+                  });
+
+                  webView.setWebChromeClient(new WebChromeClient() {
+                      @Override
+                      public void onPermissionRequest(final PermissionRequest request) {
+                          request.grant(request.getResources());
+                      }
+
+                      @Override
+                      public boolean onShowFileChooser(WebView webView, ValueCallback<Uri[]> filePathCallback, FileChooserParams fileChooserParams) {
+                          if (MainActivity.this.filePathCallback != null) {
+                              MainActivity.this.filePathCallback.onReceiveValue(null);
+                          }
+                          MainActivity.this.filePathCallback = filePathCallback;
+
+                          Intent takePictureIntent = new Intent(MediaStore.ACTION_IMAGE_CAPTURE);
+                          if (takePictureIntent.resolveActivity(getPackageManager()) != null) {
+                              File photoFile = null;
+                              try {
+                                  String timeStamp = new SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(new Date());
+                                  File storageDir = getExternalCacheDir();
+                                  photoFile = File.createTempFile("IMG_" + timeStamp + "_", ".jpg", storageDir);
+                                  cameraImageUri = FileProvider.getUriForFile(MainActivity.this, getPackageName() + ".fileprovider", photoFile);
+                                  takePictureIntent.putExtra(MediaStore.EXTRA_OUTPUT, cameraImageUri);
+                              } catch (IOException ex) {
+                                  cameraImageUri = null;
+                              }
+                          }
+
+                          Intent contentSelectionIntent = new Intent(Intent.ACTION_GET_CONTENT);
+                          contentSelectionIntent.addCategory(Intent.CATEGORY_OPENABLE);
+                          contentSelectionIntent.setType("*/*");
+                          String[] mimeTypes = {"image/*", "application/pdf"};
+                          contentSelectionIntent.putExtra(Intent.EXTRA_MIME_TYPES, mimeTypes);
+
+                          Intent[] intentArray;
+                          if (cameraImageUri != null) {
+                              intentArray = new Intent[]{takePictureIntent};
+                          } else {
+                              intentArray = new Intent[0];
+                          }
+
+                          Intent chooserIntent = new Intent(Intent.ACTION_CHOOSER);
+                          chooserIntent.putExtra(Intent.EXTRA_INTENT, contentSelectionIntent);
+                          chooserIntent.putExtra(Intent.EXTRA_TITLE, "Seleccionar foto o PDF");
+                          chooserIntent.putExtra(Intent.EXTRA_INITIAL_INTENTS, intentArray);
+
+                          startActivityForResult(chooserIntent, FILE_CHOOSER_REQUEST);
+                          return true;
+                      }
+                  });
+
+                  webView.loadUrl(PORTAL_URL);
+              }
+
+              private void checkAndRequestPermissions() {
+                  List<String> perms = new ArrayList<>();
+                  if (ContextCompat.checkSelfPermission(this, Manifest.permission.CAMERA) != PackageManager.PERMISSION_GRANTED) {
+                      perms.add(Manifest.permission.CAMERA);
+                  }
+                  if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                      if (ContextCompat.checkSelfPermission(this, Manifest.permission.READ_MEDIA_IMAGES) != PackageManager.PERMISSION_GRANTED) {
+                          perms.add(Manifest.permission.READ_MEDIA_IMAGES);
+                      }
+                  } else {
+                      if (ContextCompat.checkSelfPermission(this, Manifest.permission.READ_EXTERNAL_STORAGE) != PackageManager.PERMISSION_GRANTED) {
+                          perms.add(Manifest.permission.READ_EXTERNAL_STORAGE);
+                      }
+                  }
+                  if (!perms.isEmpty()) {
+                      ActivityCompat.requestPermissions(this, perms.toArray(new String[0]), PERMISSION_REQUEST);
+                  }
+              }
+
+              private void injectPortalEnhancements() {
+                  String js = "(function() {" +
+                      "  function cleanUI() {" +
+                      "    document.querySelectorAll('button, [role="button"], span, div').forEach(function(el) {" +
+                      "      if (el.textContent && (el.textContent.includes('🙈') || el.textContent.includes('🐵') || el.textContent.includes('🙉'))) {" +
+                      "        el.innerHTML = '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>';" +
+                      "      }" +
+                      "    });" +
+                      "    var nameEl = document.querySelector('[data-client-name], .client-name, h2, h3');" +
+                      "    var avatarEl = document.querySelector('.avatar-initials, [data-avatar]');" +
+                      "    if (nameEl && avatarEl && avatarEl.textContent.trim() === 'MG') {" +
+                      "      var parts = nameEl.textContent.trim().split(/\s+/);" +
+                      "      if (parts.length >= 2) {" +
+                      "        avatarEl.textContent = (parts[0][0] + parts[1][0]).toUpperCase();" +
+                      "      } else if (parts.length === 1 && parts[0].length > 0) {" +
+                      "        avatarEl.textContent = parts[0].substring(0, 2).toUpperCase();" +
+                      "      }" +
+                      "    }" +
+                      "  }" +
+                      "  cleanUI();" +
+                      "  setInterval(cleanUI, 1000);" +
+                      "})();";
+                  webView.evaluateJavascript(js, null);
+              }
+
+              public class AndroidBridge {
+                  @JavascriptInterface
+                  public void authenticateWithBiometrics(final String phone, final String pin) {
+                      runOnUiThread(() -> {
+                          Executor executor = ContextCompat.getMainExecutor(MainActivity.this);
+                          BiometricPrompt biometricPrompt = new BiometricPrompt(MainActivity.this, executor,
+                              new BiometricPrompt.AuthenticationCallback() {
+                                  @Override
+                                  public void onAuthenticationSucceeded(@NonNull BiometricPrompt.AuthenticationResult result) {
+                                      super.onAuthenticationSucceeded(result);
+                                      SharedPreferences prefs = getSharedPreferences("AMGPrefs", MODE_PRIVATE);
+                                      String savedPhone = prefs.getString("phone", "");
+                                      String savedPin = prefs.getString("pin", "");
+                                      if (!savedPhone.isEmpty() && !savedPin.isEmpty()) {
+                                          String fillJs = "window.dispatchEvent(new CustomEvent('android-biometric-success', { detail: { phone: '" + savedPhone + "', pin: '" + savedPin + "' } }));";
+                                          webView.evaluateJavascript(fillJs, null);
+                                      } else {
+                                          Toast.makeText(MainActivity.this, "Inicia sesión con tu contraseña una vez para activar tu huella", Toast.LENGTH_LONG).show();
+                                      }
+                                  }
+
+                                  @Override
+                                  public void onAuthenticationError(int errorCode, @NonNull CharSequence errString) {
+                                      super.onAuthenticationError(errorCode, errString);
+                                      Toast.makeText(MainActivity.this, "Huella cancelada o no reconocida", Toast.LENGTH_SHORT).show();
+                                  }
+                              });
+
+                          BiometricPrompt.PromptInfo promptInfo = new BiometricPrompt.PromptInfo.Builder()
+                              .setTitle("Mi Cuenta AMG")
+                              .setSubtitle("Confirma tu identidad con tu huella digital")
+                              .setNegativeButtonText("Usar contraseña")
+                              .build();
+
+                          biometricPrompt.authenticate(promptInfo);
+                      });
+                  }
+
+                  @JavascriptInterface
+                  public void saveCredentialsAfterLogin(String phone, String pin) {
+                      String cleanPhone = phone.replaceAll("\D", "");
+                      if (!cleanPhone.isEmpty() && pin != null && !pin.isEmpty()) {
+                          SharedPreferences prefs = getSharedPreferences("AMGPrefs", MODE_PRIVATE);
+                          prefs.edit().putString("phone", cleanPhone).putString("pin", pin).apply();
+                      }
+                  }
+              }
+
+              @Override
+              protected void onActivityResult(int requestCode, int resultCode, Intent data) {
+                  super.onActivityResult(requestCode, resultCode, data);
+                  if (requestCode == FILE_CHOOSER_REQUEST) {
+                      if (filePathCallback == null) return;
+                      Uri[] results = null;
+                      if (resultCode == Activity.RESULT_OK) {
+                          if (data != null && (data.getData() != null || data.getClipData() != null)) {
+                              if (data.getClipData() != null) {
+                                  int count = data.getClipData().getItemCount();
+                                  results = new Uri[count];
+                                  for (int i = 0; i < count; i++) {
+                                      results[i] = data.getClipData().getItemAt(i).getUri();
+                                  }
+                              } else if (data.getData() != null) {
+                                  results = new Uri[]{data.getData()};
+                              }
+                          } else if (cameraImageUri != null) {
+                              results = new Uri[]{cameraImageUri};
+                          }
+                      }
+                      filePathCallback.onReceiveValue(results);
+                      filePathCallback = null;
+                      cameraImageUri = null;
+                  }
+              }
+
+              @Override
+              public void onBackPressed() {
+                  if (webView.canGoBack()) {
+                      webView.goBack();
+                  } else {
+                      super.onBackPressed();
+                  }
+              }
+          }
+          EOF
+
+      - name: Generate Signing Keystore
+        run: |
+          keytool -genkey -v -keystore app/release-key.jks -keyalg RSA -keysize 2048 -validity 10000 -alias amgkey -storepass yoteprestomg2026 -keypass yoteprestomg2026 -dname "CN=YoTePrestoMG, OU=App, O=AMG, L=Monterrey, ST=NL, C=MX"
+
+      - name: Setup Gradle Wrapper and Build Release APK
+        run: |
+          gradle wrapper --gradle-version 8.5
+          chmod +x gradlew
+          ./gradlew assembleRelease
+          cp app/build/outputs/apk/release/app-release.apk MiCuentaAMG.apk
+
+      - name: Upload MiCuentaAMG APK Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: MiCuentaAMG
+          path: MiCuentaAMG.apk
+
+      - name: Publish Direct APK Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v1.0.${{ github.run_number }}
+          name: Mi Cuenta AMG v1.0.${{ github.run_number }}
+          files: MiCuentaAMG.apk
